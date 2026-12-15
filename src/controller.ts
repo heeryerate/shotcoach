@@ -5,8 +5,8 @@
 import { pocketTarget, pottablePockets, solveAim } from './physics/analysis';
 import { makeBall, type Ball } from './physics/ball';
 import type { Shot } from './physics/collisions';
-import { buildTrack, omegaAt, orientationAt, type Quat } from './physics/orientation';
-import { BLOCKER_ID, simulate } from './physics/simulate';
+import { buildTrack, omegaAt, orientationAt, type OrientationTrack, type Quat } from './physics/orientation';
+import { BLOCKER_ID, simulate, type SimResult } from './physics/simulate';
 import { makeTable, POCKET_NAMES, TABLE_SPECS, type PocketId } from './physics/table';
 import { clampElev, clampTip } from './tip';
 import { GEN_MODES, GEN_SETS, generate, type BallCount, type GenMode, type GenSet } from './generator';
@@ -682,9 +682,60 @@ export function paramsChanged() {
   backToSetup();
 }
 
-export function scenario(): Scenario {
+export function scenario(balls: BallPlacement[] = st.balls, shot: Shot = st.shot): Scenario {
   const d = diffFromDefault(st.params);
-  return { version: 1, table: st.settings.tableKey, balls: st.balls, shot: { ...st.shot }, params: Object.keys(d).length ? d : undefined };
+  return { version: 1, table: st.settings.tableKey, balls, shot: { ...shot }, params: Object.keys(d).length ? d : undefined };
+}
+
+/** Decorations for frames of a given shot (its own orientation tracks). */
+function lookFor(res: SimResult | null, shot: Shot): (t: number | null) => Partial<Overlay> {
+  const tracks = new Map<number, OrientationTrack>();
+  const orient = (id: number, t: number | null): Quat => {
+    const rest = id === 0 ? DEFAULT_CUE_ORIENT : OBJ_ORIENT;
+    if (t == null || !res || !res.paths.has(id)) return rest;
+    let tr = tracks.get(id);
+    if (!tr) tracks.set(id, (tr = buildTrack(res, id, R(), rest)));
+    return orientationAt(tr, t);
+  };
+  let dir: [number, number] = [1, 0];
+  return (t) => {
+    const s = st.settings;
+    const o: Partial<Overlay> = { grid: s.grid, cloth: s.cloth, firstContactOnly: s.firstContactOnly, cueStyle: s.cueStyle, cueOrient: DEFAULT_CUE_ORIENT };
+    if (t != null && res && s.rotatingMarks) o.cueOrient = orient(0, t);
+    if (s.rotateObjects) o.orientOf = (id) => orient(id, t);
+    if (s.spinArrows && res) {
+      if (t == null) {
+        const a = (shot.aimDeg * Math.PI) / 180;
+        o.spin = { w: [res.strike.spin.x, res.strike.spin.y, res.strike.spin.z], dir: [Math.cos(a), Math.sin(a)] };
+      } else {
+        const seg = (res.paths.get(0) ?? []).find((g) => t >= g.t0 && t < g.t1);
+        if (seg) {
+          const dt = t - seg.t0;
+          const vx = seg.vx0 + seg.ax * dt;
+          const vy = seg.vy0 + seg.ay * dt;
+          if (Math.hypot(vx, vy) > 1e-3) dir = [vx, vy];
+        }
+        o.spin = { w: omegaAt(res, 0, t, R()), dir };
+      }
+    }
+    return o;
+  };
+}
+
+/**
+ * What PNG / GIF / JSON export: the latest shot played (the position just before
+ * it, its stroke and its result), or, before any shot, the current set-up and
+ * its predicted shot.
+ */
+export function exportSource() {
+  if (H.canUndo(hist)) {
+    const prev = hist.states[hist.index - 1];
+    const balls = prev.balls.map((b) => ({ ...b }));
+    const shot = { ...prev.shot };
+    const result = balls.some((b) => b.id === 0) ? simulate(st.table, toBalls(balls), 0, shot, st.params) : null;
+    return { balls, shot, result, look: lookFor(result, shot), caption: captionFor(shot), scenario: scenario(balls, shot), latest: true };
+  }
+  return { balls: st.balls, shot: { ...st.shot }, result: st.prediction, look, caption: caption(), scenario: scenario(), latest: false };
 }
 
 let hashTimer = 0;
@@ -701,7 +752,9 @@ function persist() {
 }
 
 export function caption() {
-  const s = st.shot;
+  return captionFor(st.shot);
+}
+function captionFor(s: Shot) {
   return `ShotCoach · aim ${s.aimDeg.toFixed(1)}° · tip ${s.tipX.toFixed(2)},${s.tipY.toFixed(2)} · cue ${s.speed.toFixed(1)} m/s${s.elevDeg ? ` · elev ${s.elevDeg}°` : ''}`;
 }
 

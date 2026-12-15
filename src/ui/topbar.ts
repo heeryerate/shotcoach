@@ -98,17 +98,24 @@ function initExport() {
   });
 
   // ---- what each export produces ----
+  // PNG / GIF / JSON capture the latest shot played: the position before it, that shot's paths / animation and
+  // its stroke. Before any shot they use the current set-up and its predicted shot.
   const R = () => st.params.R;
-  const makePNG = () => exportPNG(st.table, st.balls, R(), st.prediction, st.shot, C.caption(), C.look);
+  const makePNG = () => {
+    const src = C.exportSource();
+    return exportPNG(st.table, src.balls, R(), src.result, src.shot, src.caption, src.look);
+  };
   const makeGIF = async () => {
-    const blob = await exportGIF(st.table, st.balls, R(), st.prediction!, st.shot, C.caption(), C.look, (f) =>
+    const src = C.exportSource();
+    if (!src.result) throw new Error('no shot to animate');
+    const blob = await exportGIF(st.table, src.balls, R(), src.result, src.shot, src.caption, src.look, (f) =>
       C.toast(`Encoding GIF… ${Math.round(f * 100)}%`),
     );
-    C.toast(`GIF ready (${(blob.size / 1024).toFixed(0)} KB)`);
+    C.toast(`GIF ready (${(blob.size / 1024).toFixed(0)} KB)${src.latest ? ': latest shot' : ''}`);
     return blob;
   };
-  const makeJSON = () => new Blob([toJSON(C.scenario())], { type: 'application/json' });
-  const linkURL = () => `${location.origin}${location.pathname}#${toHash(C.scenario())}`;
+  const makeJSON = () => new Blob([toJSON(C.exportSource().scenario)], { type: 'application/json' });
+  const linkURL = () => `${location.origin}${location.pathname}#${toHash(C.exportSource().scenario)}`;
 
   // ---- sharing through the OS share sheet ----
   $('exportMenu').querySelector<HTMLElement>('.share-items')!.hidden = !shareSupported();
@@ -155,7 +162,6 @@ function initExport() {
     try {
       if (kind === 'png') download(await makePNG(), `shotcoach-${stamp()}.png`);
       else if (kind === 'gif') {
-        if (!st.prediction) return;
         download(await makeGIF(), `shotcoach-${stamp()}.gif`);
       } else if (kind === 'json') download(makeJSON(), `shotcoach-${stamp()}.json`);
       else if (kind === 'load') fileInput.click();
@@ -169,7 +175,6 @@ function initExport() {
         }
       } else if (kind === 'share-png') await shareBlob(await makePNG(), `shotcoach-${stamp()}.png`);
       else if (kind === 'share-gif') {
-        if (!st.prediction) return;
         await shareBlob(await makeGIF(), `shotcoach-${stamp()}.gif`);
       } else if (kind === 'share-json') {
         const blob = makeJSON();

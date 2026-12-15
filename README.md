@@ -125,6 +125,12 @@ a hint such as "raise elevation to ≥ 24°".
   marks, spin arrows, rotating object balls), keep pot line, diamond grid, playback speed.
 
 **Export**: PNG, GIF (with rotating ball marks), JSON scenario, share link (layout + shot + locks; physics stays local).
+All four capture the **latest shot played**:
+- the PNG shows the position before it, with its paths;
+- the GIF animates it;
+- the JSON and the link hold the position before it and its stroke, so loading them replays it.
+
+Before any shot (or after undoing back to the start) they capture the current set-up and its predicted shot.
 **Share…** (shown where the browser supports the Web Share API: iOS/Android, macOS Safari/Chrome, Windows Chrome/Edge)
 opens the system share sheet with the image, the GIF, the scenario, or the link.
 - The scenario goes as a `.txt` copy where `.json` can't be shared, and Load scenario reads both.
