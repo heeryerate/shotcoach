@@ -2,7 +2,10 @@ import { GIFEncoder, applyPalette, quantize } from 'gifenc';
 import type { Shot } from './physics/collisions';
 import type { SimResult } from './physics/simulate';
 import type { Table } from './physics/table';
-import { drawScene, View } from './render';
+import { drawScene, View, type Overlay } from './render';
+
+/** Per-frame decorations (cue style, orientation, spin, grid). t = null for the set-up frame. */
+export type Look = (t: number | null) => Partial<Overlay>;
 import type { BallPlacement } from './scenario';
 
 export function download(blob: Blob, filename: string) {
@@ -30,6 +33,7 @@ export async function exportPNG(
   prediction: SimResult | null,
   shot: Shot,
   caption: string,
+  look: Look = () => ({}),
   width = 1600,
 ): Promise<Blob> {
   const v = new View(table, width, 10);
@@ -39,7 +43,7 @@ export async function exportPNG(
   c.width = width;
   c.height = height;
   const ctx = c.getContext('2d')!;
-  drawScene(ctx, v, balls, R, { prediction, showCue: shot, caption });
+  drawScene(ctx, v, balls, R, { ...look(null), prediction, showCue: shot, caption });
   return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('PNG encode failed'))), 'image/png'));
 }
 
@@ -54,6 +58,7 @@ export async function exportGIF(
   sim: SimResult,
   shot: Shot,
   caption: string,
+  look: Look,
   onProgress: (f: number) => void,
   opts: { width?: number; fps?: number; maxSeconds?: number } = {},
 ): Promise<Blob> {
@@ -75,12 +80,13 @@ export async function exportGIF(
 
   type Frame = { draw: () => void; delay: number };
   const frames: Frame[] = [];
-  frames.push({ draw: () => drawScene(ctx, v, balls, R, { prediction: sim, showCue: shot, caption }), delay: 900 });
+  frames.push({ draw: () => drawScene(ctx, v, balls, R, { ...look(null), prediction: sim, showCue: shot, caption }), delay: 900 });
   for (let i = 0; i <= nPlay; i++) {
     const t = Math.min(sim.duration, (i / nPlay) * playSecs * timeScale);
-    frames.push({ draw: () => drawScene(ctx, v, balls, R, { prediction: sim, animT: t, caption }), delay });
+    frames.push({ draw: () => drawScene(ctx, v, balls, R, { ...look(t), prediction: sim, animT: t, caption }), delay });
   }
-  frames.push({ draw: () => drawScene(ctx, v, balls, R, { prediction: sim, animT: sim.duration, caption }), delay: 1800 });
+  const end = sim.duration;
+  frames.push({ draw: () => drawScene(ctx, v, balls, R, { ...look(end), prediction: sim, animT: end, caption }), delay: 1800 });
 
   // palette from a frame that contains every ball and the table colours
   frames[0].draw();

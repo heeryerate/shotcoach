@@ -6,6 +6,8 @@ export interface BallPlacement {
   id: number;
   x: number;
   y: number;
+  /** kept in place by the generator */
+  locked?: boolean;
 }
 
 /** Everything needed to reproduce a shot exactly. Serialised for sharing. */
@@ -52,7 +54,7 @@ function rackPositions(table: Table, R: number, rows: number[]): { x: number; y:
   return out;
 }
 
-const headSpot = (t: Table) => ({ x: t.L * 0.25, y: t.W / 2 });
+export const headSpot = (t: Table) => ({ x: t.L * 0.25, y: t.W / 2 });
 
 export function nineBallRack(table: Table, R: number, seed = Date.now()): BallPlacement[] {
   const pos = rackPositions(table, R, [1, 2, 3, 2, 1]);
@@ -81,10 +83,18 @@ export function eightBallRack(table: Table, R: number, seed = Date.now()): BallP
  * Random layout: cue ball plus `count` object balls, never overlapping and
  * kept off the pocket mouths. Deterministic for a given seed.
  */
-export function randomLayout(table: Table, R: number, count: number, seed: number, ids?: number[]): BallPlacement[] {
+export function randomLayout(
+  table: Table,
+  R: number,
+  count: number,
+  seed: number,
+  ids?: number[],
+  fixed: BallPlacement[] = [],
+): BallPlacement[] {
   const rnd = mulberry32(seed);
-  const want = ids ?? [0, ...Array.from({ length: count }, (_, i) => i + 1)];
-  const out: BallPlacement[] = [];
+  const fixedIds = new Set(fixed.map((b) => b.id));
+  const want = (ids ?? [0, ...Array.from({ length: count }, (_, i) => i + 1)]).filter((id) => !fixedIds.has(id));
+  const out: BallPlacement[] = fixed.map((b) => ({ ...b }));
   const margin = R * 1.05;
   for (const id of want) {
     for (let tries = 0; tries < 500; tries++) {
@@ -99,69 +109,6 @@ export function randomLayout(table: Table, R: number, count: number, seed: numbe
   return out;
 }
 
-/**
- * Drill geometry relative to a pocket: the object ball sits `obDist` from the
- * pocket along `dirDeg` (pointing back onto the table); the cue ball sits
- * `cueDist` behind the ghost ball, rotated by `cutDeg`.
- */
-function drill(t: Table, R: number, pocket: string, dirDeg: number, obDist: number, cueDist: number, cutDeg: number): BallPlacement[] {
-  const p = t.pockets.find((q) => q.id === pocket)!;
-  const a = (dirDeg * Math.PI) / 180;
-  const ux = Math.cos(a);
-  const uy = Math.sin(a);
-  const ob = { x: p.center.x + ux * obDist, y: p.center.y + uy * obDist };
-  const gx = ob.x + ux * 2 * R;
-  const gy = ob.y + uy * 2 * R;
-  const c = (cutDeg * Math.PI) / 180;
-  const cx = gx + (ux * Math.cos(c) - uy * Math.sin(c)) * cueDist;
-  const cy = gy + (ux * Math.sin(c) + uy * Math.cos(c)) * cueDist;
-  return [
-    { id: 0, x: cx, y: cy },
-    { id: 1, ...ob },
-  ];
-}
-
-export interface Preset {
-  key: string;
-  name: string;
-  make: (t: Table, R: number) => { balls: BallPlacement[]; shot?: Partial<typeof DEFAULT_SHOT> };
-}
-
-export const PRESETS: Preset[] = [
-  { key: 'nine', name: '9-ball rack (break)', make: (t, R) => ({ balls: nineBallRack(t, R), shot: { aimDeg: 0, speed: 8, tipX: 0, tipY: 0 } }) },
-  { key: 'eight', name: '8-ball rack (break)', make: (t, R) => ({ balls: eightBallRack(t, R), shot: { aimDeg: 0, speed: 8, tipX: 0, tipY: 0 } }) },
-  {
-    key: 'straight',
-    name: 'Drill: straight-in stop shot',
-    make: (t, R) => ({ balls: drill(t, R, 'BR', 160, 0.55, 0.4, 0) }),
-  },
-  {
-    key: 'cut30',
-    name: 'Drill: 30° cut to corner',
-    make: (t, R) => ({ balls: drill(t, R, 'BR', 150, 0.6, 0.9, 30) }),
-  },
-  {
-    key: 'cut60',
-    name: 'Drill: thin 60° cut',
-    make: (t, R) => ({ balls: drill(t, R, 'TR', 205, 0.7, 0.6, 60) }),
-  },
-  {
-    key: 'rail',
-    name: 'Drill: ball frozen on the rail',
-    make: (t, R) => ({
-      balls: [
-        { id: 0, x: t.L * 0.55, y: 0.35 },
-        { id: 1, x: t.L - 0.5, y: R + 0.0005 },
-      ],
-    }),
-  },
-  {
-    key: 'side',
-    name: 'Drill: side-pocket cut',
-    make: (t, R) => ({ balls: drill(t, R, 'BS', 70, 0.5, 0.7, 35) }),
-  },
-];
-
 // ---- serialisation (JSON file + compact share link) ----
 
 const round = (v: number, d = 5) => Math.round(v * 10 ** d) / 10 ** d;
@@ -170,7 +117,7 @@ export function toJSON(s: Scenario): string {
   return JSON.stringify(
     {
       ...s,
-      balls: s.balls.map((b) => ({ id: b.id, x: round(b.x), y: round(b.y) })),
+      balls: s.balls.map((b) => ({ id: b.id, x: round(b.x), y: round(b.y), ...(b.locked ? { locked: true } : {}) })),
       shot: Object.fromEntries(Object.entries(s.shot).map(([k, v]) => [k, round(v as number, 4)])),
     },
     null,
@@ -182,13 +129,14 @@ export function fromJSON(text: string): Scenario {
   const o = JSON.parse(text);
   if (o.version !== 1 || !Array.isArray(o.balls) || !o.shot) throw new Error('Not a ShotCoach scenario file');
   for (const b of o.balls) if (typeof b.id !== 'number' || typeof b.x !== 'number' || typeof b.y !== 'number') throw new Error('Bad ball entry');
-  return { version: 1, table: o.table ?? '9ft', name: o.name, balls: o.balls, shot: { ...DEFAULT_SHOT, ...o.shot }, params: o.params };
+  const balls: BallPlacement[] = o.balls.map((b: BallPlacement) => ({ id: b.id, x: b.x, y: b.y, ...(b.locked ? { locked: true } : {}) }));
+  return { version: 1, table: o.table ?? '9ft', name: o.name, balls, shot: { ...DEFAULT_SHOT, ...o.shot }, params: o.params };
 }
 
 export function toHash(s: Scenario): string {
   const compact = [
     s.table,
-    s.balls.map((b) => `${b.id}:${Math.round(b.x * 1e4)}:${Math.round(b.y * 1e4)}`).join(','),
+    s.balls.map((b) => `${b.id}:${Math.round(b.x * 1e4)}:${Math.round(b.y * 1e4)}${b.locked ? ':L' : ''}`).join(','),
     [s.shot.aimDeg, s.shot.speed, s.shot.tipX, s.shot.tipY, s.shot.elevDeg].map((v) => round(v, 4)).join(','),
   ].join('|');
   return 's=' + encodeURIComponent(compact);
@@ -200,9 +148,12 @@ export function fromHash(hash: string): Scenario | null {
   try {
     const [table, ballsS, shotS] = decodeURIComponent(m[1]).split('|');
     const balls = ballsS.split(',').map((t) => {
-      const [id, x, y] = t.split(':').map(Number);
-      return { id, x: x / 1e4, y: y / 1e4 };
+      const [idS, xS, yS, flag] = t.split(':');
+      const b: BallPlacement = { id: Number(idS), x: Number(xS) / 1e4, y: Number(yS) / 1e4 };
+      if (flag === 'L') b.locked = true;
+      return b;
     });
+    if (balls.some((b) => !Number.isFinite(b.x + b.y + b.id))) return null;
     const [aimDeg, speed, tipX, tipY, elevDeg] = shotS.split(',').map(Number);
     if ([aimDeg, speed, tipX, tipY, elevDeg].some((v) => !Number.isFinite(v))) return null;
     return { version: 1, table, balls, shot: { aimDeg, speed, tipX, tipY, elevDeg } };

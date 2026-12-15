@@ -25,6 +25,15 @@ export interface PathSegment {
   ax: number;
   ay: number;
   state: MotionState;
+  /** angular velocity at t0 */
+  wx0: number;
+  wy0: number;
+  wz0: number;
+  /** angular acceleration of wx, wy while sliding (rolling: w follows v) */
+  awx: number;
+  awy: number;
+  /** |dwz/dt| (wz decays linearly to zero) */
+  wzDecel: number;
 }
 
 export type SimEvent =
@@ -204,10 +213,22 @@ export function simulate(
     const dt = next.t;
 
     // advance everything, recording the path pieces
+    const kz = (2.5 * P.muSpin * P.g) / P.R;
     for (const b of bs) {
       if (!isMoving(b)) continue;
-      if (isTranslating(b) && dt > 0) {
+      if (dt > 0) {
         const [ax, ay] = acc.get(b.id)!;
+        let awx = 0;
+        let awy = 0;
+        if (b.state === 'sliding') {
+          // dw/dt = (5 mu_s g / 2R) (-u_y, u_x) / |u|
+          const ux = b.vx - R * b.wy;
+          const uy = b.vy + R * b.wx;
+          const u = Math.hypot(ux, uy);
+          const k = (5 * P.muSlide * P.g) / (2 * R);
+          awx = (-k * uy) / u;
+          awy = (k * ux) / u;
+        }
         paths.get(b.id)!.push({
           t0: time,
           t1: time + dt,
@@ -218,6 +239,12 @@ export function simulate(
           ax,
           ay,
           state: b.state,
+          wx0: b.wx,
+          wy0: b.wy,
+          wz0: b.wz,
+          awx,
+          awy,
+          wzDecel: kz,
         });
       }
       evolve(b, dt, P);

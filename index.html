@@ -9,114 +9,71 @@
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
-    <header>
-      <div class="brand">ShotCoach <span>shot studio</span></div>
-      <div class="hdr-controls">
-        <select id="tableSel" title="Table size"></select>
+    <header class="topbar">
+      <div class="brand" title="ShotCoach">SC</div>
+      <div class="seg">
+        <button id="modeAim" class="on" title="Aim: drag on the table (A)"><i>🎯</i><span>Aim</span></button>
+        <button id="modeEdit" title="Move balls (M)"><i>✋</i><span>Move</span></button>
       </div>
-    </header>
-    <main>
-      <section class="stage">
-        <div class="toolbar">
-          <div class="seg" role="tablist">
-            <button id="modeAim" class="on" title="Drag on the table to aim (A)">🎯 Aim</button>
-            <button id="modeEdit" title="Drag balls to place them (M)">✋ Move balls</button>
-          </div>
-          <div class="spacer"></div>
-          <button id="shootBtn" class="primary" title="Shoot (Space)">▶ Shoot</button>
-          <button id="resetBtn" title="Back to the set-up (R)">↺ Reset</button>
-          <button id="acceptBtn" title="Use the result as the new set-up">⇢ Play on</button>
-          <label class="chk"><input type="checkbox" id="slowmo" /> slow-mo</label>
+      <div id="editTools" class="edit-tools" hidden>
+        <select id="addSel" title="Add a ball"></select>
+        <button id="removeBtn" title="Remove the selected ball (Del)"><i>🗑</i><span>Remove</span></button>
+        <button id="lockBtn" title="Lock / unlock the selected ball (or long-press it)"><i>🔒</i><span>Lock</span></button>
+      </div>
+      <div class="spacer"></div>
+      <button id="shootBtn" class="primary" title="Shoot (Space)"><i>▶</i><span>Shoot</span></button>
+      <button id="resetBtn" title="Back to the set-up (R)"><i>↺</i><span>Reset</span></button>
+      <button id="nextBtn" title="Next layout from the generator (N)"><i>⏭</i><span>Next</span></button>
+      <div class="dd">
+        <button id="exportBtn" title="Export / share"><i>⤓</i><span>Export</span></button>
+        <div id="exportMenu" class="dd-menu" hidden>
+          <button data-x="png">PNG image</button>
+          <button data-x="gif">Animated GIF</button>
+          <button data-x="json">Save scenario (JSON)</button>
+          <button data-x="load">Load scenario…</button>
+          <button data-x="link">Copy share link</button>
         </div>
-        <div class="canvas-wrap"><canvas id="table"></canvas></div>
-        <div id="outcome" class="outcome"></div>
-      </section>
+      </div>
+      <button id="menuBtn" title="Menu"><i>☰</i></button>
+      <input id="fileInput" type="file" accept=".json,application/json" hidden />
+    </header>
 
-      <aside class="panel">
-        <details open>
-          <summary>Layout</summary>
-          <div class="row">
-            <select id="presetSel"></select>
-            <button id="presetBtn">Load</button>
-          </div>
-          <div class="row">
-            <label>Random <input id="randCount" type="number" min="1" max="15" value="3" /> balls</label>
-            <label>seed <input id="randSeed" type="number" value="1" /></label>
-            <button id="randBtn" title="New random layout (new seed)">🎲</button>
-            <button id="randSameBtn" title="Re-create layout from this seed">↻</button>
-          </div>
-          <div class="row">
-            <select id="addSel"></select>
-            <button id="addBtn">Add ball</button>
-            <button id="removeBtn" title="Remove the selected ball (Del)">Remove</button>
-            <button id="clearBtn">Clear</button>
-          </div>
-          <p class="hint">Move mode: drag balls. Aim mode: drag on the table. Double-click a ball to pick it as the target.</p>
-        </details>
-
-        <details open>
-          <summary>Shot</summary>
-          <div class="row">
-            <label class="grow">Aim <input id="aimInput" type="number" step="0.05" />°</label>
+    <main class="stage">
+      <div id="power" class="power" title="Power — drag">
+        <div class="fill"></div>
+        <span class="lbl"></span>
+      </div>
+      <div class="canvas-wrap">
+        <canvas id="table"></canvas>
+        <div id="toast" class="toast"></div>
+      </div>
+      <div class="ctrl">
+        <canvas id="tipPicker" title="Cue tip contact point — drag"></canvas>
+        <div class="angle">
+          <input id="aimInput" type="number" step="0.01" aria-label="Aim angle" />
+          <div class="nudges">
             <button data-aim="-1">−1</button><button data-aim="-0.1">−.1</button><button data-aim="-0.01">−.01</button>
             <button data-aim="0.01">+.01</button><button data-aim="0.1">+.1</button><button data-aim="1">+1</button>
           </div>
-          <div class="tip-row">
-            <canvas id="tipPicker" width="140" height="140" title="Click to set the cue tip contact point"></canvas>
-            <div class="tip-info">
-              <div id="tipLabel"></div>
-              <button id="tipReset">Center ball</button>
-              <label>Elevation <span id="elevVal"></span>
-                <input id="elev" type="range" min="0" max="60" step="1" value="0" /></label>
-              <label>Power <span id="powerVal"></span>
-                <input id="power" type="range" min="0.2" max="9" step="0.05" value="2" /></label>
-            </div>
-          </div>
-          <div class="row">
-            <label>Pot <select id="potBall"></select></label>
-            <label>in <select id="potPocket"></select></label>
-          </div>
-          <div class="row">
-            <button id="ghostBtn" title="Classic ghost-ball aim: ignores throw and squirt">Ghost-ball aim</button>
-            <button id="solveBtn" class="primary" title="Exact aim with throw, squirt and swerve">Exact aim</button>
-          </div>
-          <div id="solveInfo" class="hint"></div>
-        </details>
-
-        <details open>
-          <summary>Compare variations</summary>
-          <div class="row">
-            <select id="varSel">
-              <option value="">— off —</option>
-              <option value="tipY">Draw ↔ follow</option>
-              <option value="tipX">Left ↔ right english</option>
-              <option value="speed">Power</option>
-              <option value="aim">Aim ±0.5°</option>
-            </select>
-          </div>
-          <div id="varLegend" class="legend"></div>
-        </details>
-
-        <details open>
-          <summary>Share / export</summary>
-          <div class="row">
-            <button id="pngBtn">PNG</button>
-            <button id="gifBtn">GIF</button>
-            <button id="jsonBtn">Save JSON</button>
-            <button id="loadBtn">Load JSON</button>
-            <button id="linkBtn">Copy link</button>
-            <input id="fileInput" type="file" accept=".json,application/json" hidden />
-          </div>
-          <div id="exportInfo" class="hint"></div>
-        </details>
-
-        <details>
-          <summary>Physics (calibration)</summary>
-          <div id="paramsBox" class="params"></div>
-          <button id="paramsReset">Defaults</button>
-        </details>
-      </aside>
+          <div id="jog" class="jog" title="Drag for fine aim (0.01° per pixel)"></div>
+        </div>
+      </div>
     </main>
+
+    <div id="backdrop" class="backdrop" hidden></div>
+    <aside id="drawer" class="drawer" aria-hidden="true">
+      <nav class="tabs">
+        <button data-tab="generator" class="on">Generator</button>
+        <button data-tab="calibration">Calibration</button>
+        <button data-tab="settings">Settings</button>
+        <button data-tab="tools">Tools</button>
+        <button id="closeMenu" class="close" title="Close (Esc)">✕</button>
+      </nav>
+      <section data-panel="generator" id="tabGenerator"></section>
+      <section data-panel="calibration" id="tabCalibration" hidden></section>
+      <section data-panel="settings" id="tabSettings" hidden></section>
+      <section data-panel="tools" id="tabTools" hidden></section>
+    </aside>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

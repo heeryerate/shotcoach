@@ -1,4 +1,5 @@
 import type { Shot } from './physics/collisions';
+import { qrot, type Quat } from './physics/orientation';
 import { positionAt, type PathSegment, type SimResult } from './physics/simulate';
 import type { Table } from './physics/table';
 import type { BallPlacement } from './scenario';
@@ -64,17 +65,25 @@ export class View {
   }
 }
 
+export type CueStyle = 'white' | 'dots' | 'half';
+
 export interface Overlay {
   /** full prediction to draw as lines */
   prediction?: SimResult | null;
-  /** extra cue-ball paths to compare (variation sweep) */
-  variations?: { result: SimResult; color: string; label: string }[];
   /** when animating: time into `prediction` */
   animT?: number | null;
   showCue?: Shot | null;
   selected?: number | null;
   aimTarget?: { x: number; y: number } | null;
   caption?: string;
+  grid?: boolean;
+  cueStyle?: CueStyle;
+  /** cue-ball orientation (body -> world) for its markings */
+  cueOrient?: Quat;
+  /** cue-ball spin arrows: angular velocity (world) and travel direction */
+  spin?: { w: [number, number, number]; dir: [number, number] } | null;
+  /** cue-ball-face badge showing the tip contact point */
+  tipBadge?: { tipX: number; tipY: number } | null;
 }
 
 function pathPoints(segs: PathSegment[]): [number, number][] {
@@ -102,7 +111,7 @@ function strokePath(ctx: CanvasRenderingContext2D, v: View, pts: [number, number
   ctx.stroke();
 }
 
-export function drawTable(ctx: CanvasRenderingContext2D, v: View) {
+export function drawTable(ctx: CanvasRenderingContext2D, v: View, grid = false) {
   const t = v.table;
   const s = v.scale;
   ctx.save();
@@ -159,6 +168,20 @@ export function drawTable(ctx: CanvasRenderingContext2D, v: View) {
     for (const y of [-dm, t.W + dm]) dot(ctx, v, (t.L * i) / 8, y, 0.008 * s);
   }
   for (let i = 1; i < 4; i++) for (const x of [-dm, t.L + dm]) dot(ctx, v, x, (t.W * i) / 4, 0.008 * s);
+  if (grid) {
+    ctx.strokeStyle = 'rgba(255,255,255,0.13)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let i = 1; i < 8; i++) {
+      ctx.moveTo(...v.toScreen((t.L * i) / 8, 0));
+      ctx.lineTo(...v.toScreen((t.L * i) / 8, t.W));
+    }
+    for (let j = 1; j < 4; j++) {
+      ctx.moveTo(...v.toScreen(0, (t.W * j) / 4));
+      ctx.lineTo(...v.toScreen(t.L, (t.W * j) / 4));
+    }
+    ctx.stroke();
+  }
   // head string & foot spot (faint)
   ctx.strokeStyle = 'rgba(255,255,255,0.08)';
   ctx.lineWidth = 1;
@@ -178,7 +201,15 @@ function dot(ctx: CanvasRenderingContext2D, v: View, x: number, y: number, r: nu
   ctx.fill();
 }
 
-export function drawBall(ctx: CanvasRenderingContext2D, v: View, id: number, x: number, y: number, R: number, alpha = 1, ring?: string) {
+export interface BallLook {
+  ring?: string;
+  locked?: boolean;
+  cueStyle?: CueStyle;
+  orient?: Quat;
+}
+
+export function drawBall(ctx: CanvasRenderingContext2D, v: View, id: number, x: number, y: number, R: number, alpha = 1, look: BallLook = {}) {
+  const ring = look.ring;
   const [sx, sy] = v.toScreen(x, y);
   const r = R * v.scale;
   ctx.save();
@@ -215,12 +246,7 @@ export function drawBall(ctx: CanvasRenderingContext2D, v: View, id: number, x: 
     ctx.textBaseline = 'middle';
     ctx.fillText(String(id), sx, sy + r * 0.04);
   }
-  if (id === 0 && r > 6) {
-    ctx.fillStyle = '#c0392b';
-    ctx.beginPath();
-    ctx.arc(sx, sy, r * 0.12, 0, Math.PI * 2);
-    ctx.fill();
-  }
+  if (id === 0) drawCueMarks(ctx, v, sx, sy, r, look.cueStyle ?? 'dots', look.orient ?? DEFAULT_CUE_ORIENT);
   // highlight
   const hg = ctx.createRadialGradient(sx - r * 0.35, sy - r * 0.4, r * 0.05, sx - r * 0.2, sy - r * 0.2, r * 1.1);
   hg.addColorStop(0, 'rgba(255,255,255,0.55)');
@@ -237,6 +263,161 @@ export function drawBall(ctx: CanvasRenderingContext2D, v: View, id: number, x: 
     ctx.arc(sx, sy, r + 3, 0, Math.PI * 2);
     ctx.stroke();
   }
+  if (look.locked) {
+    ctx.strokeStyle = '#ffb300';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath();
+    ctx.arc(sx, sy, r + (ring ? 6 : 3), 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    // tiny padlock
+    const s2 = Math.max(4, r * 0.35);
+    const lx = sx + r * 0.85;
+    const ly = sy - r * 0.85;
+    ctx.fillStyle = '#ffb300';
+    ctx.fillRect(lx - s2 / 2, ly - s2 * 0.1, s2, s2 * 0.8);
+    ctx.beginPath();
+    ctx.arc(lx, ly - s2 * 0.1, s2 * 0.32, Math.PI, 0);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** A tilted resting orientation, so the markings read as a sphere. */
+export const DEFAULT_CUE_ORIENT: Quat = [0.9, 0.3, 0.3, 0.1].map((c, _, a) => c / Math.hypot(...a)) as Quat;
+const RED = '#d32f2f';
+
+/**
+ * Body-fixed cue-ball markings, projected orthographically onto the table
+ * (we look down the world z axis; only the upper hemisphere is visible).
+ */
+function drawCueMarks(ctx: CanvasRenderingContext2D, v: View, sx: number, sy: number, r: number, style: CueStyle, q: Quat) {
+  if (style === 'white') return;
+  // world (x, y) offsets -> screen offsets via the view's angle mapping
+  const toScreenVec = (wx: number, wy: number): [number, number] => {
+    const a = v.angleToScreen(Math.atan2(wy, wx));
+    const m = Math.hypot(wx, wy);
+    return [Math.cos(a) * m, Math.sin(a) * m];
+  };
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(sx, sy, r, 0, Math.PI * 2);
+  ctx.clip();
+  ctx.fillStyle = RED;
+  if (style === 'dots') {
+    const axes: [number, number, number][] = [
+      [1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1],
+    ];
+    const dr = r * 0.2;
+    for (const b of axes) {
+      const p = qrot(q, b);
+      if (p[2] <= -0.05) continue;
+      const [ox, oy] = toScreenVec(p[0] * r, p[1] * r);
+      const rad = Math.atan2(oy, ox);
+      ctx.beginPath();
+      ctx.ellipse(sx + ox, sy + oy, Math.max(0.5, dr * Math.max(0, p[2])), dr, rad, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else {
+    // red hemisphere around body +z (pole n)
+    const n = qrot(q, [0, 0, 1]);
+    const nxy = Math.hypot(n[0], n[1]);
+    if (nxy < 1e-6) {
+      if (n[2] > 0) ctx.fillRect(sx - r, sy - r, 2 * r, 2 * r);
+    } else {
+      const [ox, oy] = toScreenVec(n[0], n[1]);
+      const phi = Math.atan2(oy, ox);
+      ctx.beginPath();
+      ctx.arc(sx, sy, r, phi - Math.PI / 2, phi + Math.PI / 2);
+      // back along the projected great circle (ellipse, minor axis along phi)
+      const a = r * Math.abs(n[2]);
+      if (n[2] >= 0) ctx.ellipse(sx, sy, Math.max(a, 0.01), r, phi, Math.PI / 2, (3 * Math.PI) / 2);
+      else ctx.ellipse(sx, sy, Math.max(a, 0.01), r, phi, Math.PI / 2, -Math.PI / 2, true);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
+/** Spin arrows on the cue ball: straight = top/back spin, curved = side spin. */
+function drawSpin(ctx: CanvasRenderingContext2D, v: View, x: number, y: number, R: number, w: [number, number, number], dir: [number, number]) {
+  const [sx, sy] = v.toScreen(x, y);
+  const r = R * v.scale;
+  const dl = Math.hypot(dir[0], dir[1]) || 1;
+  const dx = dir[0] / dl;
+  const dy = dir[1] / dl;
+  const top = (-w[0] * dy + w[1] * dx) * R; // surface speed of top/back spin (m/s)
+  const side = w[2] * R;
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineWidth = Math.max(2, r * 0.18);
+  if (Math.abs(top) > 0.02) {
+    const len = Math.min(3.2, 0.9 + Math.abs(top) * 0.9) * r;
+    const a = v.angleToScreen(Math.atan2(dy, dx)) + (top < 0 ? Math.PI : 0);
+    const ex = sx + Math.cos(a) * (r + len);
+    const ey = sy + Math.sin(a) * (r + len);
+    ctx.strokeStyle = ctx.fillStyle = top > 0 ? '#66bb6a' : '#ffa726';
+    ctx.beginPath();
+    ctx.moveTo(sx + Math.cos(a) * r * 1.1, sy + Math.sin(a) * r * 1.1);
+    ctx.lineTo(ex, ey);
+    ctx.stroke();
+    arrowHead(ctx, ex, ey, a, r * 0.55);
+  }
+  if (Math.abs(side) > 0.02) {
+    const sweep = Math.min(Math.PI * 1.4, 0.5 + Math.abs(side) * 1.2);
+    const base = v.angleToScreen(Math.atan2(dy, dx)) + Math.PI; // start behind the ball
+    const ccw = side > 0; // world CCW looks CCW on screen in this view
+    const end = ccw ? base - sweep : base + sweep;
+    const rr = r * 1.55;
+    ctx.strokeStyle = ctx.fillStyle = '#4fc3f7';
+    ctx.beginPath();
+    ctx.arc(sx, sy, rr, base, end, ccw);
+    ctx.stroke();
+    const ex = sx + Math.cos(end) * rr;
+    const ey = sy + Math.sin(end) * rr;
+    arrowHead(ctx, ex, ey, end + (ccw ? -Math.PI / 2 : Math.PI / 2), r * 0.55);
+  }
+  ctx.restore();
+}
+
+function arrowHead(ctx: CanvasRenderingContext2D, x: number, y: number, a: number, s: number) {
+  ctx.beginPath();
+  ctx.moveTo(x + Math.cos(a) * s * 0.6, y + Math.sin(a) * s * 0.6);
+  ctx.lineTo(x + Math.cos(a + 2.5) * s, y + Math.sin(a + 2.5) * s);
+  ctx.lineTo(x + Math.cos(a - 2.5) * s, y + Math.sin(a - 2.5) * s);
+  ctx.closePath();
+  ctx.fill();
+}
+
+/** Small cue-ball face next to the cue ball, showing where the tip strikes. */
+function drawTipBadge(ctx: CanvasRenderingContext2D, v: View, x: number, y: number, R: number, tipX: number, tipY: number) {
+  const [sx, sy] = v.toScreen(x, y);
+  const r = Math.max(9, R * v.scale * 0.9);
+  const cx = sx + R * v.scale + r + 4;
+  const cy = sy - R * v.scale - r - 2;
+  ctx.save();
+  ctx.fillStyle = 'rgba(0,0,0,0.45)';
+  ctx.beginPath();
+  ctx.arc(cx, cy, r + 2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#f8f6ee';
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,0.25)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(cx - r, cy);
+  ctx.lineTo(cx + r, cy);
+  ctx.moveTo(cx, cy - r);
+  ctx.lineTo(cx, cy + r);
+  ctx.stroke();
+  ctx.fillStyle = '#1565c0';
+  ctx.beginPath();
+  ctx.arc(cx + tipX * r, cy - tipY * r, Math.max(2.5, r * 0.2), 0, Math.PI * 2);
+  ctx.fill();
   ctx.restore();
 }
 
@@ -288,39 +469,21 @@ export function drawScene(
   R: number,
   o: Overlay,
 ) {
-  drawTable(ctx, v);
+  drawTable(ctx, v, o.grid);
   const pred = o.prediction;
-
-  // variation sweep: cue-ball paths only
-  if (o.variations) {
-    for (const vr of o.variations) {
-      ctx.save();
-      ctx.strokeStyle = vr.color;
-      ctx.lineWidth = 2;
-      strokePath(ctx, v, pathPoints(vr.result.paths.get(0) ?? []));
-      const f = vr.result.final.find((b) => b.id === 0)!;
-      if (f.state !== 'pocketed') {
-        ctx.globalAlpha = 0.9;
-        drawGhost(ctx, v, f.x, f.y, R, vr.color);
-      }
-      ctx.restore();
-    }
-  }
+  const cueLook = (extra: BallLook = {}): BallLook => ({ cueStyle: o.cueStyle, orient: o.cueOrient, ...extra });
 
   if (pred && o.animT == null) {
-    // predicted paths
     for (const [id, segs] of pred.paths) {
       if (segs.length === 0) continue;
       ctx.save();
       ctx.lineWidth = id === 0 ? 2 : 2.5;
       ctx.strokeStyle = id === 0 ? 'rgba(255,255,255,0.9)' : ballColor(id);
-      if (id === 0 && o.variations?.length) ctx.strokeStyle = 'rgba(255,255,255,0.0)';
       if (id === 8) ctx.strokeStyle = '#9aa0a6';
       if (id === 0) ctx.setLineDash([7, 4]);
       strokePath(ctx, v, pathPoints(segs));
       ctx.restore();
     }
-    // ghost ball at first contact, and final resting positions
     const first = pred.events.find((e) => e.type === 'ball');
     if (first && first.type === 'ball') {
       const [gx, gy] = first.a === 0 ? [first.ax, first.ay] : [first.bx, first.by];
@@ -329,15 +492,13 @@ export function drawScene(
     for (const f of pred.final) {
       const s0 = pred.start.find((b) => b.id === f.id)!;
       if (f.state === 'pocketed' || (Math.abs(f.x - s0.x) < 1e-6 && Math.abs(f.y - s0.y) < 1e-6)) continue;
-      drawBall(ctx, v, f.id, f.x, f.y, R, 0.45);
+      drawBall(ctx, v, f.id, f.x, f.y, R, 0.45, f.id === 0 ? { cueStyle: 'white' } : {});
     }
-    // cushion contact markers
     ctx.fillStyle = 'rgba(255,255,255,0.6)';
     for (const e of pred.events) if (e.type === 'cushion') dot(ctx, v, e.x, e.y, 2.5);
   }
 
   if (pred && o.animT != null) {
-    // animation: trail + live balls
     for (const [id, segs] of pred.paths) {
       if (segs.length === 0) continue;
       const pts = pathPoints(segs.filter((s) => s.t0 <= o.animT!).map((s) => (s.t1 > o.animT! ? { ...s, t1: o.animT! } : s)));
@@ -350,12 +511,21 @@ export function drawScene(
     }
     for (const b of pred.start) {
       const p = positionAt(pred, b.id, o.animT);
-      if (!p.pocketed) drawBall(ctx, v, b.id, p.x, p.y, R);
+      if (p.pocketed) continue;
+      drawBall(ctx, v, b.id, p.x, p.y, R, 1, b.id === 0 ? cueLook() : {});
+      if (b.id === 0 && o.spin) drawSpin(ctx, v, p.x, p.y, R, o.spin.w, o.spin.dir);
     }
   } else {
-    for (const b of balls) drawBall(ctx, v, b.id, b.x, b.y, R, 1, o.selected === b.id ? '#ffd54a' : undefined);
+    for (const b of balls)
+      drawBall(ctx, v, b.id, b.x, b.y, R, 1, {
+        ...(b.id === 0 ? cueLook() : {}),
+        ring: o.selected === b.id ? '#ffd54a' : undefined,
+        locked: b.locked,
+      });
     const cue = balls.find((b) => b.id === 0);
     if (cue && o.showCue) drawCue(ctx, v, cue.x, cue.y, o.showCue, R);
+    if (cue && o.spin) drawSpin(ctx, v, cue.x, cue.y, R, o.spin.w, o.spin.dir);
+    if (cue && o.tipBadge) drawTipBadge(ctx, v, cue.x, cue.y, R, o.tipBadge.tipX, o.tipBadge.tipY);
   }
 
   if (o.aimTarget) {

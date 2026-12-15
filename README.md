@@ -34,18 +34,26 @@ All constants live in `params.ts` and are editable in the app
 (Physics panel) — real tables differ mainly in cloth speed, ball cleanliness
 (throw) and cushions, so calibration matters more than model choice.
 
-## Features (v0.1)
+## App (v0.2)
 
-- 9 / 8 / 7 ft tables (tournament 9 ft default); 9-ball & 8-ball racks, drills
-- Seeded random layouts (same seed → same layout, shareable)
-- Drag-to-aim with 0.01° fine adjust, tip picker, elevation, power
-- Live predicted paths, ghost ball, final positions, throw/cut/spin readout
-- Ghost-ball aim vs **exact aim** (solver includes throw + squirt + swerve)
-- Variation overlay: draw↔follow, english, power, aim ±0.5°
-- Animated playback (slow-mo), "play on" from the result
-- Export PNG, GIF; save/load JSON; share link (state in URL hash); autosave
+**Main screen** is just the table plus three controls: power bar, cue-tip position, aim angle
+(±1/0.1/0.01° nudges and a 0.01°/px jog strip). Top bar: Aim · Move · Shoot · Reset · Next · Export · ☰.
+On a phone the table turns portrait and the controls move to a bottom strip.
 
-Keyboard: ←/→ aim (Shift ×10, Alt ÷10), Space shoot/reset, A aim, M move, Del remove.
+**Menu (☰)**
+- *Generator*: 2-ball (cue, 1, 8), 3-ball (cue, 1, 2, 9), 8-ball break / random, 9-ball break / random.
+  Difficulty for random sets: **snooker allowed**, **safety** (target hittable, nothing makeable),
+  **shot & position** (a stroke pots the target and leaves a shot on the next ball), **best effort shot**.
+  Every claimed shot is checked by the simulator, and the app loads the aim and stroke that work. Seeded and
+  reproducible. **Lock** balls (Move mode → 🔒, long-press, or double-click) and the generator places the rest. **Next** = new layout.
+- *Calibration*: built-in physics presets (approximate starting points) plus your own: save, update, remove.
+- *Settings*: table size, cue-ball style (white / red dots / half red), spin indicators (rotating
+  marks, spin arrows, tip dot), diamond grid, playback speed.
+- *Tools*: ghost-ball vs **exact aim** (solver includes throw + squirt + swerve), full outcome readout.
+
+**Export**: PNG, GIF (with rotating ball marks), JSON scenario, share link (layout + shot + locks; physics stays local).
+
+Keyboard: ←/→ aim (Shift ×10, Alt ÷10), Space shoot/reset, N next, A aim, M move, L lock, Del remove.
 
 ## Roadmap
 
@@ -53,7 +61,7 @@ Keyboard: ←/→ aim (Shift ×10, Alt ÷10), Space shoot/reset, A aim, M move, 
    table coordinates → detect balls → classify numbers by colour, with a manual
    correction step. Options: on-device CV (OpenCV.js) or a vision-model API
    behind a small backend.
-2. Calibration mode: shoot reference shots on your table, fit μr, ball-ball
-   friction and cushion parameters.
+2. Guided calibration: shoot reference shots on your table and fit μr, ball-ball
+   friction and cushion parameters into a preset.
 3. iOS: wrap with Capacitor; native share sheet for PNG/GIF; camera input for (1).
 4. Drill library + scoring, shot history.
