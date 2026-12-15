@@ -1,0 +1,290 @@
+import {
+  acceleration,
+  classify,
+  cloneBall,
+  evolve,
+  isMoving,
+  isTranslating,
+  transitionTime,
+  type Ball,
+  type MotionState,
+} from './ball';
+import { resolveBallBall, resolveCushion, strike, type Shot, type StrikeInfo } from './collisions';
+import type { PhysicsParams } from './params';
+import { firstClosing } from './poly';
+import type { PocketId, Table } from './table';
+
+/** One piece of a ball's path: r(t) = r0 + v0 (t - t0) + 0.5 a (t - t0)^2 */
+export interface PathSegment {
+  t0: number;
+  t1: number;
+  x0: number;
+  y0: number;
+  vx0: number;
+  vy0: number;
+  ax: number;
+  ay: number;
+  state: MotionState;
+}
+
+export type SimEvent =
+  | {
+      type: 'ball';
+      t: number;
+      a: number;
+      b: number;
+      /** positions at contact */
+      ax: number;
+      ay: number;
+      bx: number;
+      by: number;
+      /** velocities just before / after */
+      vaIn: [number, number];
+      vbIn: [number, number];
+      vaOut: [number, number];
+      vbOut: [number, number];
+      mu: number;
+    }
+  | { type: 'cushion'; t: number; ball: number; x: number; y: number }
+  | { type: 'pocket'; t: number; ball: number; pocket: PocketId; x: number; y: number };
+
+export interface SimResult {
+  duration: number;
+  paths: Map<number, PathSegment[]>;
+  events: SimEvent[];
+  start: Ball[];
+  final: Ball[];
+  strike: StrikeInfo;
+  truncated: boolean;
+}
+
+export interface SimOptions {
+  maxTime?: number;
+  maxEvents?: number;
+}
+
+type Next =
+  | { kind: 'transition'; t: number }
+  | { kind: 'ball'; t: number; i: number; j: number }
+  | { kind: 'cushion'; t: number; i: number; nx: number; ny: number }
+  | { kind: 'pocket'; t: number; i: number; pocket: PocketId };
+
+function reach(b: Ball, P: PhysicsParams, t: number): number {
+  if (!isTranslating(b)) return 0;
+  const [ax, ay] = acceleration(b, P);
+  return Math.hypot(b.vx, b.vy) * t + 0.5 * Math.hypot(ax, ay) * t * t;
+}
+
+/** |rel(t)|^2 - D^2 for rel(t) = C + B t + A t^2 */
+function quartic(Cx: number, Cy: number, Bx: number, By: number, Ax: number, Ay: number, D: number) {
+  return [
+    Cx * Cx + Cy * Cy - D * D,
+    2 * (Bx * Cx + By * Cy),
+    Bx * Bx + By * By + 2 * (Ax * Cx + Ay * Cy),
+    2 * (Ax * Bx + Ay * By),
+    Ax * Ax + Ay * Ay,
+  ];
+}
+
+export function simulate(
+  table: Table,
+  balls: Ball[],
+  cueId: number,
+  shot: Shot,
+  P: PhysicsParams,
+  opts: SimOptions = {},
+): SimResult {
+  const maxTime = opts.maxTime ?? 60;
+  const maxEvents = opts.maxEvents ?? 4000;
+  const bs = balls.map(cloneBall);
+  const start = balls.map(cloneBall);
+  const R = P.R;
+  const cue = bs.find((b) => b.id === cueId);
+  if (!cue) throw new Error('no cue ball');
+  const strikeInfo = strike(cue, shot, P);
+
+  const paths = new Map<number, PathSegment[]>();
+  for (const b of bs) paths.set(b.id, []);
+  const events: SimEvent[] = [];
+  let time = 0;
+  let nEvents = 0;
+  let truncated = false;
+
+  while (true) {
+    const moving = bs.filter(isMoving);
+    if (moving.length === 0) break;
+    if (time > maxTime || nEvents > maxEvents) {
+      truncated = true;
+      break;
+    }
+    nEvents++;
+
+    let next: Next = { kind: 'transition', t: Infinity };
+    for (const b of moving) {
+      const t = transitionTime(b, P);
+      if (t < next.t) next = { kind: 'transition', t };
+    }
+
+    const acc = new Map<number, [number, number]>();
+    for (const b of bs) acc.set(b.id, acceleration(b, P));
+
+    // ball-ball
+    for (let i = 0; i < bs.length; i++) {
+      const a = bs[i];
+      if (a.state === 'pocketed') continue;
+      for (let j = i + 1; j < bs.length; j++) {
+        const b = bs[j];
+        if (b.state === 'pocketed') continue;
+        if (!isTranslating(a) && !isTranslating(b)) continue;
+        const gap = Math.hypot(a.x - b.x, a.y - b.y) - 2 * R;
+        if (gap > reach(a, P, next.t) + reach(b, P, next.t) + 1e-9) continue;
+        const aa = acc.get(a.id)!;
+        const ab = acc.get(b.id)!;
+        const c = quartic(
+          a.x - b.x,
+          a.y - b.y,
+          a.vx - b.vx,
+          a.vy - b.vy,
+          0.5 * (aa[0] - ab[0]),
+          0.5 * (aa[1] - ab[1]),
+          2 * R,
+        );
+        const t = firstClosing(c, next.t);
+        if (t !== null && t < next.t) next = { kind: 'ball', t, i, j };
+      }
+    }
+
+    for (let i = 0; i < bs.length; i++) {
+      const b = bs[i];
+      if (!isTranslating(b)) continue;
+      const [ax, ay] = acc.get(b.id)!;
+      const rch = reach(b, P, next.t);
+
+      // straight cushions (incl. jaw faces)
+      for (const s of table.segments) {
+        const d0 = (b.x - s.p0.x) * s.n.x + (b.y - s.p0.y) * s.n.y - R;
+        if (d0 > rch + 1e-9) continue;
+        const c = [d0, b.vx * s.n.x + b.vy * s.n.y, 0.5 * (ax * s.n.x + ay * s.n.y)];
+        const t = firstClosing(c, next.t);
+        if (t === null || t >= next.t) continue;
+        const px = b.x + b.vx * t + 0.5 * ax * t * t;
+        const py = b.y + b.vy * t + 0.5 * ay * t * t;
+        const ex = s.p1.x - s.p0.x;
+        const ey = s.p1.y - s.p0.y;
+        const len2 = ex * ex + ey * ey;
+        const proj = ((px - s.p0.x) * ex + (py - s.p0.y) * ey) / len2;
+        if (proj < 0 || proj > 1) continue;
+        next = { kind: 'cushion', t, i, nx: -s.n.x, ny: -s.n.y };
+      }
+
+      // jaw tips (point cushions)
+      for (const q of table.tips) {
+        if (Math.hypot(b.x - q.x, b.y - q.y) - R > rch + 1e-9) continue;
+        const c = quartic(b.x - q.x, b.y - q.y, b.vx, b.vy, 0.5 * ax, 0.5 * ay, R);
+        const t = firstClosing(c, next.t);
+        if (t === null || t >= next.t) continue;
+        const px = b.x + b.vx * t + 0.5 * ax * t * t;
+        const py = b.y + b.vy * t + 0.5 * ay * t * t;
+        const dx = q.x - px;
+        const dy = q.y - py;
+        const l = Math.hypot(dx, dy);
+        next = { kind: 'cushion', t, i, nx: dx / l, ny: dy / l };
+      }
+
+      // pockets
+      for (const p of table.pockets) {
+        if (Math.hypot(b.x - p.center.x, b.y - p.center.y) - p.radius > rch + 1e-9) continue;
+        const c = quartic(b.x - p.center.x, b.y - p.center.y, b.vx, b.vy, 0.5 * ax, 0.5 * ay, p.radius);
+        const t = firstClosing(c, next.t);
+        if (t !== null && t < next.t) next = { kind: 'pocket', t, i, pocket: p.id };
+      }
+    }
+
+    if (!Number.isFinite(next.t)) break;
+    const dt = next.t;
+
+    // advance everything, recording the path pieces
+    for (const b of bs) {
+      if (!isMoving(b)) continue;
+      if (isTranslating(b) && dt > 0) {
+        const [ax, ay] = acc.get(b.id)!;
+        paths.get(b.id)!.push({
+          t0: time,
+          t1: time + dt,
+          x0: b.x,
+          y0: b.y,
+          vx0: b.vx,
+          vy0: b.vy,
+          ax,
+          ay,
+          state: b.state,
+        });
+      }
+      evolve(b, dt, P);
+    }
+    time += dt;
+
+    if (next.kind === 'ball') {
+      const a = bs[next.i];
+      const b = bs[next.j];
+      const vaIn: [number, number] = [a.vx, a.vy];
+      const vbIn: [number, number] = [b.vx, b.vy];
+      const info = resolveBallBall(a, b, P);
+      if (info)
+        events.push({
+          type: 'ball',
+          t: time,
+          a: a.id,
+          b: b.id,
+          ax: a.x,
+          ay: a.y,
+          bx: b.x,
+          by: b.y,
+          vaIn,
+          vbIn,
+          vaOut: [a.vx, a.vy],
+          vbOut: [b.vx, b.vy],
+          mu: info.mu,
+        });
+    } else if (next.kind === 'cushion') {
+      const b = bs[next.i];
+      if (resolveCushion(b, next.nx, next.ny, P)) events.push({ type: 'cushion', t: time, ball: b.id, x: b.x, y: b.y });
+    } else if (next.kind === 'pocket') {
+      const b = bs[next.i];
+      b.vx = b.vy = b.wx = b.wy = b.wz = 0;
+      b.state = 'pocketed';
+      b.pocket = next.pocket;
+      events.push({ type: 'pocket', t: time, ball: b.id, pocket: next.pocket, x: b.x, y: b.y });
+    } else {
+      for (const b of bs) classify(b, P);
+    }
+  }
+
+  return { duration: time, paths, events, start, final: bs, strike: strikeInfo, truncated };
+}
+
+/** Position of a ball at time t, from the recorded path. */
+export function positionAt(res: SimResult, id: number, t: number): { x: number; y: number; pocketed: boolean } {
+  const segs = res.paths.get(id) ?? [];
+  const startBall = res.start.find((b) => b.id === id)!;
+  const finalBall = res.final.find((b) => b.id === id)!;
+  const pocketEv = res.events.find((e) => e.type === 'pocket' && e.ball === id);
+  const pocketed = !!pocketEv && t >= pocketEv.t;
+  if (segs.length === 0) return { x: startBall.x, y: startBall.y, pocketed };
+  if (t <= segs[0].t0) return { x: startBall.x, y: startBall.y, pocketed };
+  let lo = 0;
+  let hi = segs.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (segs[mid].t0 <= t) lo = mid;
+    else hi = mid - 1;
+  }
+  const s = segs[lo];
+  if (t >= s.t1 && lo === segs.length - 1) return { x: finalBall.x, y: finalBall.y, pocketed };
+  const dt = Math.min(t, s.t1) - s.t0;
+  return {
+    x: s.x0 + s.vx0 * dt + 0.5 * s.ax * dt * dt,
+    y: s.y0 + s.vy0 * dt + 0.5 * s.ay * dt * dt,
+    pocketed,
+  };
+}

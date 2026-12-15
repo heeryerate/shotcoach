@@ -1,0 +1,420 @@
+import type { Shot } from './physics/collisions';
+import { positionAt, type PathSegment, type SimResult } from './physics/simulate';
+import type { Table } from './physics/table';
+import type { BallPlacement } from './scenario';
+
+export const BALL_COLORS: Record<number, string> = {
+  0: '#f8f6ee',
+  1: '#f2c21b',
+  2: '#1f4fb8',
+  3: '#d4281f',
+  4: '#5b2a86',
+  5: '#ef7a14',
+  6: '#127a3e',
+  7: '#7c1c1c',
+  8: '#141414',
+};
+export const ballColor = (id: number) => BALL_COLORS[id > 8 ? id - 8 : id];
+
+/** Border (rail + wood) around the nose rectangle, in metres. */
+export const FRAME = 0.13;
+
+/** World (metres, y up) <-> screen (pixels, y down). Rotated = portrait. */
+export class View {
+  scale = 1;
+  ox = 0;
+  oy = 0;
+  rotated = false;
+  constructor(
+    public table: Table,
+    public width: number,
+    public height: number,
+  ) {
+    this.fit(width, height);
+  }
+
+  fit(width: number, height: number, allowRotate = true) {
+    this.width = width;
+    this.height = height;
+    const L = this.table.L + 2 * FRAME;
+    const W = this.table.W + 2 * FRAME;
+    this.rotated = allowRotate && height > width * 1.15;
+    const [sw, sh] = this.rotated ? [W, L] : [L, W];
+    this.scale = Math.min(width / sw, height / sh);
+    this.ox = (width - sw * this.scale) / 2 + FRAME * this.scale;
+    this.oy = (height - sh * this.scale) / 2 + FRAME * this.scale;
+  }
+
+  toScreen(x: number, y: number): [number, number] {
+    const { L, W } = this.table;
+    if (this.rotated) return [this.ox + (W - y) * this.scale, this.oy + (L - x) * this.scale];
+    return [this.ox + x * this.scale, this.oy + (W - y) * this.scale];
+  }
+
+  toWorld(sx: number, sy: number): [number, number] {
+    const { L, W } = this.table;
+    if (this.rotated) return [L - (sy - this.oy) / this.scale, W - (sx - this.ox) / this.scale];
+    return [(sx - this.ox) / this.scale, W - (sy - this.oy) / this.scale];
+  }
+
+  /** screen-space angle (radians, canvas convention) of a world direction */
+  angleToScreen(worldRad: number): number {
+    // y is flipped; rotation adds +90 deg in world space before the flip
+    return this.rotated ? -(worldRad + Math.PI / 2) : -worldRad;
+  }
+}
+
+export interface Overlay {
+  /** full prediction to draw as lines */
+  prediction?: SimResult | null;
+  /** extra cue-ball paths to compare (variation sweep) */
+  variations?: { result: SimResult; color: string; label: string }[];
+  /** when animating: time into `prediction` */
+  animT?: number | null;
+  showCue?: Shot | null;
+  selected?: number | null;
+  aimTarget?: { x: number; y: number } | null;
+  caption?: string;
+}
+
+function pathPoints(segs: PathSegment[]): [number, number][] {
+  const pts: [number, number][] = [];
+  for (const s of segs) {
+    const n = s.state === 'sliding' ? 16 : 1;
+    const T = s.t1 - s.t0;
+    for (let k = 0; k <= n; k++) {
+      const t = (T * k) / n;
+      pts.push([s.x0 + s.vx0 * t + 0.5 * s.ax * t * t, s.y0 + s.vy0 * t + 0.5 * s.ay * t * t]);
+    }
+  }
+  return pts;
+}
+
+function strokePath(ctx: CanvasRenderingContext2D, v: View, pts: [number, number][], tMax?: number) {
+  if (pts.length < 2) return;
+  ctx.beginPath();
+  const n = tMax === undefined ? pts.length : Math.min(pts.length, tMax);
+  for (let i = 0; i < n; i++) {
+    const [sx, sy] = v.toScreen(pts[i][0], pts[i][1]);
+    if (i === 0) ctx.moveTo(sx, sy);
+    else ctx.lineTo(sx, sy);
+  }
+  ctx.stroke();
+}
+
+export function drawTable(ctx: CanvasRenderingContext2D, v: View) {
+  const t = v.table;
+  const s = v.scale;
+  ctx.save();
+  ctx.fillStyle = '#0d1117';
+  ctx.fillRect(0, 0, v.width, v.height);
+
+  const rect = (x0: number, y0: number, x1: number, y1: number, fill: string, r = 0) => {
+    const [ax, ay] = v.toScreen(x0, y0);
+    const [bx, by] = v.toScreen(x1, y1);
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    ctx.roundRect(Math.min(ax, bx), Math.min(ay, by), Math.abs(bx - ax), Math.abs(by - ay), r);
+    ctx.fill();
+  };
+  // wood
+  rect(-FRAME, -FRAME, t.L + FRAME, t.W + FRAME, '#5a3518', 0.05 * s);
+  rect(-FRAME + 0.015, -FRAME + 0.015, t.L + FRAME - 0.015, t.W + FRAME - 0.015, '#6e4321', 0.04 * s);
+  // cushions
+  rect(-0.05, -0.05, t.L + 0.05, t.W + 0.05, '#0f5e3c');
+  // felt
+  const [fx0, fy0] = v.toScreen(0, 0);
+  const [fx1, fy1] = v.toScreen(t.L, t.W);
+  const grd = ctx.createRadialGradient((fx0 + fx1) / 2, (fy0 + fy1) / 2, 10, (fx0 + fx1) / 2, (fy0 + fy1) / 2, Math.max(Math.abs(fx1 - fx0), Math.abs(fy1 - fy0)) * 0.7);
+  grd.addColorStop(0, '#1a8a57');
+  grd.addColorStop(1, '#137248');
+  rect(0, 0, t.L, t.W, grd as unknown as string);
+
+  // pockets: channel between jaws + hole
+  for (const p of t.pockets) {
+    ctx.fillStyle = '#060606';
+    ctx.beginPath();
+    const pts = [p.mouth[0], p.jawEnds[0], p.jawEnds[1], p.mouth[1]];
+    pts.forEach((q, i) => {
+      const [x, y] = v.toScreen(q.x, q.y);
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    });
+    ctx.closePath();
+    ctx.fill();
+    const isCorner = p.id.endsWith('L') || p.id.endsWith('R');
+    const off = isCorner ? 0.02 : 0.035;
+    const cx = p.center.x + Math.sign(p.center.x - t.L / 2) * (isCorner ? off : 0);
+    const cy = p.center.y + Math.sign(p.center.y - t.W / 2) * (isCorner ? off : off - 0.03);
+    const [hx, hy] = v.toScreen(cx, cy);
+    ctx.beginPath();
+    ctx.arc(hx, hy, (isCorner ? 0.062 : 0.058) * s, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // diamonds
+  ctx.fillStyle = '#e9dcc0';
+  const dm = FRAME * 0.55;
+  for (let i = 1; i < 8; i++) {
+    if (i === 4) continue;
+    for (const y of [-dm, t.W + dm]) dot(ctx, v, (t.L * i) / 8, y, 0.008 * s);
+  }
+  for (let i = 1; i < 4; i++) for (const x of [-dm, t.L + dm]) dot(ctx, v, x, (t.W * i) / 4, 0.008 * s);
+  // head string & foot spot (faint)
+  ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(...v.toScreen(t.L / 4, 0));
+  ctx.lineTo(...v.toScreen(t.L / 4, t.W));
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,0.25)';
+  dot(ctx, v, (t.L * 3) / 4, t.W / 2, 0.004 * s);
+  ctx.restore();
+}
+
+function dot(ctx: CanvasRenderingContext2D, v: View, x: number, y: number, r: number) {
+  const [sx, sy] = v.toScreen(x, y);
+  ctx.beginPath();
+  ctx.arc(sx, sy, r, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+export function drawBall(ctx: CanvasRenderingContext2D, v: View, id: number, x: number, y: number, R: number, alpha = 1, ring?: string) {
+  const [sx, sy] = v.toScreen(x, y);
+  const r = R * v.scale;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  if (alpha === 1) {
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.beginPath();
+    ctx.arc(sx + r * 0.12, sy + r * 0.15, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const col = ballColor(id);
+  ctx.beginPath();
+  ctx.arc(sx, sy, r, 0, Math.PI * 2);
+  if (id > 8) {
+    ctx.fillStyle = '#f8f6ee';
+    ctx.fill();
+    ctx.save();
+    ctx.clip();
+    ctx.fillStyle = col;
+    ctx.fillRect(sx - r, sy - r * 0.55, 2 * r, r * 1.1);
+    ctx.restore();
+  } else {
+    ctx.fillStyle = col;
+    ctx.fill();
+  }
+  if (id > 0 && r > 6) {
+    ctx.fillStyle = '#fff';
+    ctx.beginPath();
+    ctx.arc(sx, sy, r * 0.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#111';
+    ctx.font = `bold ${Math.max(7, r * 0.62)}px system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(id), sx, sy + r * 0.04);
+  }
+  if (id === 0 && r > 6) {
+    ctx.fillStyle = '#c0392b';
+    ctx.beginPath();
+    ctx.arc(sx, sy, r * 0.12, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // highlight
+  const hg = ctx.createRadialGradient(sx - r * 0.35, sy - r * 0.4, r * 0.05, sx - r * 0.2, sy - r * 0.2, r * 1.1);
+  hg.addColorStop(0, 'rgba(255,255,255,0.55)');
+  hg.addColorStop(0.35, 'rgba(255,255,255,0.0)');
+  hg.addColorStop(1, 'rgba(0,0,0,0.25)');
+  ctx.fillStyle = hg;
+  ctx.beginPath();
+  ctx.arc(sx, sy, r, 0, Math.PI * 2);
+  ctx.fill();
+  if (ring) {
+    ctx.strokeStyle = ring;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(sx, sy, r + 3, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawGhost(ctx: CanvasRenderingContext2D, v: View, x: number, y: number, R: number, color: string) {
+  const [sx, sy] = v.toScreen(x, y);
+  ctx.save();
+  ctx.setLineDash([4, 3]);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(sx, sy, R * v.scale, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawCue(ctx: CanvasRenderingContext2D, v: View, x: number, y: number, shot: Shot, R: number) {
+  const a = (shot.aimDeg * Math.PI) / 180;
+  const back = R + 0.02 + Math.min(0.12, shot.speed * 0.012);
+  const len = 1.3;
+  const p0 = v.toScreen(x - Math.cos(a) * back, y - Math.sin(a) * back);
+  const p1 = v.toScreen(x - Math.cos(a) * (back + len), y - Math.sin(a) * (back + len));
+  // offset sideways for english, visually
+  const off = shot.tipX * R * v.scale;
+  const sa = v.angleToScreen(a) + Math.PI / 2;
+  const dx = Math.cos(sa) * off;
+  const dy = Math.sin(sa) * off;
+  ctx.save();
+  ctx.lineCap = 'round';
+  const g = ctx.createLinearGradient(p0[0], p0[1], p1[0], p1[1]);
+  g.addColorStop(0, '#f1e4c8');
+  g.addColorStop(0.02, '#4aa3df');
+  g.addColorStop(0.03, '#f1e4c8');
+  g.addColorStop(0.6, '#d8b98a');
+  g.addColorStop(0.62, '#222');
+  g.addColorStop(1, '#3b2414');
+  ctx.strokeStyle = g;
+  ctx.lineWidth = Math.max(3, 0.013 * v.scale);
+  ctx.beginPath();
+  ctx.moveTo(p0[0] + dx, p0[1] + dy);
+  ctx.lineTo(p1[0] + dx, p1[1] + dy);
+  ctx.stroke();
+  ctx.restore();
+}
+
+export function drawScene(
+  ctx: CanvasRenderingContext2D,
+  v: View,
+  balls: BallPlacement[],
+  R: number,
+  o: Overlay,
+) {
+  drawTable(ctx, v);
+  const pred = o.prediction;
+
+  // variation sweep: cue-ball paths only
+  if (o.variations) {
+    for (const vr of o.variations) {
+      ctx.save();
+      ctx.strokeStyle = vr.color;
+      ctx.lineWidth = 2;
+      strokePath(ctx, v, pathPoints(vr.result.paths.get(0) ?? []));
+      const f = vr.result.final.find((b) => b.id === 0)!;
+      if (f.state !== 'pocketed') {
+        ctx.globalAlpha = 0.9;
+        drawGhost(ctx, v, f.x, f.y, R, vr.color);
+      }
+      ctx.restore();
+    }
+  }
+
+  if (pred && o.animT == null) {
+    // predicted paths
+    for (const [id, segs] of pred.paths) {
+      if (segs.length === 0) continue;
+      ctx.save();
+      ctx.lineWidth = id === 0 ? 2 : 2.5;
+      ctx.strokeStyle = id === 0 ? 'rgba(255,255,255,0.9)' : ballColor(id);
+      if (id === 0 && o.variations?.length) ctx.strokeStyle = 'rgba(255,255,255,0.0)';
+      if (id === 8) ctx.strokeStyle = '#9aa0a6';
+      if (id === 0) ctx.setLineDash([7, 4]);
+      strokePath(ctx, v, pathPoints(segs));
+      ctx.restore();
+    }
+    // ghost ball at first contact, and final resting positions
+    const first = pred.events.find((e) => e.type === 'ball');
+    if (first && first.type === 'ball') {
+      const [gx, gy] = first.a === 0 ? [first.ax, first.ay] : [first.bx, first.by];
+      drawGhost(ctx, v, gx, gy, R, 'rgba(255,255,255,0.85)');
+    }
+    for (const f of pred.final) {
+      const s0 = pred.start.find((b) => b.id === f.id)!;
+      if (f.state === 'pocketed' || (Math.abs(f.x - s0.x) < 1e-6 && Math.abs(f.y - s0.y) < 1e-6)) continue;
+      drawBall(ctx, v, f.id, f.x, f.y, R, 0.45);
+    }
+    // cushion contact markers
+    ctx.fillStyle = 'rgba(255,255,255,0.6)';
+    for (const e of pred.events) if (e.type === 'cushion') dot(ctx, v, e.x, e.y, 2.5);
+  }
+
+  if (pred && o.animT != null) {
+    // animation: trail + live balls
+    for (const [id, segs] of pred.paths) {
+      if (segs.length === 0) continue;
+      const pts = pathPoints(segs.filter((s) => s.t0 <= o.animT!).map((s) => (s.t1 > o.animT! ? { ...s, t1: o.animT! } : s)));
+      ctx.save();
+      ctx.globalAlpha = 0.5;
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = id === 0 ? '#fff' : ballColor(id);
+      strokePath(ctx, v, pts);
+      ctx.restore();
+    }
+    for (const b of pred.start) {
+      const p = positionAt(pred, b.id, o.animT);
+      if (!p.pocketed) drawBall(ctx, v, b.id, p.x, p.y, R);
+    }
+  } else {
+    for (const b of balls) drawBall(ctx, v, b.id, b.x, b.y, R, 1, o.selected === b.id ? '#ffd54a' : undefined);
+    const cue = balls.find((b) => b.id === 0);
+    if (cue && o.showCue) drawCue(ctx, v, cue.x, cue.y, o.showCue, R);
+  }
+
+  if (o.aimTarget) {
+    ctx.save();
+    ctx.strokeStyle = '#ffd54a';
+    ctx.lineWidth = 1.5;
+    const [sx, sy] = v.toScreen(o.aimTarget.x, o.aimTarget.y);
+    ctx.beginPath();
+    ctx.moveTo(sx - 6, sy);
+    ctx.lineTo(sx + 6, sy);
+    ctx.moveTo(sx, sy - 6);
+    ctx.lineTo(sx, sy + 6);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  if (o.caption) {
+    ctx.save();
+    ctx.font = `600 ${Math.max(11, v.scale * 0.03)}px system-ui, sans-serif`;
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.textBaseline = 'top';
+    ctx.fillText(o.caption, 10, 8);
+    ctx.restore();
+  }
+}
+
+/** Cue-ball face diagram for choosing the tip contact point. */
+export function drawTipPicker(ctx: CanvasRenderingContext2D, size: number, tipX: number, tipY: number) {
+  const c = size / 2;
+  const r = size * 0.42;
+  ctx.clearRect(0, 0, size, size);
+  ctx.fillStyle = '#f8f6ee';
+  ctx.beginPath();
+  ctx.arc(c, c, r, 0, Math.PI * 2);
+  ctx.fill();
+  // miscue zone beyond 0.5 R
+  ctx.fillStyle = 'rgba(220,60,60,0.18)';
+  ctx.beginPath();
+  ctx.arc(c, c, r, 0, Math.PI * 2);
+  ctx.arc(c, c, r * 0.5, 0, Math.PI * 2, true);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,0.25)';
+  ctx.lineWidth = 1;
+  for (const k of [0.25, 0.5]) {
+    ctx.beginPath();
+    ctx.arc(c, c, r * k, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.beginPath();
+  ctx.moveTo(c - r, c);
+  ctx.lineTo(c + r, c);
+  ctx.moveTo(c, c - r);
+  ctx.lineTo(c, c + r);
+  ctx.stroke();
+  ctx.fillStyle = '#1565c0';
+  ctx.beginPath();
+  ctx.arc(c + tipX * r, c - tipY * r, Math.max(5, r * 0.1), 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#fff';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+}
