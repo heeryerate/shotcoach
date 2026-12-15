@@ -39,25 +39,20 @@
     </header>
 
     <main class="stage">
-      <div id="power" class="power" title="Power — drag">
-        <div class="fill"></div>
-        <span class="lbl"></span>
-      </div>
       <div class="canvas-wrap">
         <canvas id="table"></canvas>
+        <canvas id="spinCam" class="spincam" title="Spin cam: tap a ball on the table to follow it" hidden></canvas>
         <div id="toast" class="toast"></div>
       </div>
-      <div class="ctrl">
-        <canvas id="tipPicker" title="Cue tip contact point — drag"></canvas>
-        <div class="angle">
-          <input id="aimInput" type="number" step="0.01" aria-label="Aim angle" />
-          <div class="nudges">
-            <button data-aim="-1">−1</button><button data-aim="-0.1">−.1</button><button data-aim="-0.01">−.01</button>
-            <button data-aim="0.01">+.01</button><button data-aim="0.1">+.1</button><button data-aim="1">+1</button>
-          </div>
-          <div id="jog" class="jog" title="Drag for fine aim (0.01° per pixel)"></div>
+      <aside class="panel">
+        <canvas id="tipPicker" title="Cue tip: tap a dot to snap, drag for any point, double-tap to centre"></canvas>
+        <canvas id="elevGauge" title="Cue elevation 0–90°: drag, double-tap for level"></canvas>
+        <div id="power" class="power" title="Power: drag">
+          <div class="fill"></div>
+          <span class="lbl"></span>
         </div>
-      </div>
+        <div id="jog" class="jog" title="Fine aim: drag sideways (0.01° per pixel)"></div>
+      </aside>
     </main>
 
     <div id="backdrop" class="backdrop" hidden></div>
@@ -66,13 +61,11 @@
         <button data-tab="generator" class="on">Generator</button>
         <button data-tab="calibration">Calibration</button>
         <button data-tab="settings">Settings</button>
-        <button data-tab="tools">Tools</button>
         <button id="closeMenu" class="close" title="Close (Esc)">✕</button>
       </nav>
       <section data-panel="generator" id="tabGenerator"></section>
       <section data-panel="calibration" id="tabCalibration" hidden></section>
       <section data-panel="settings" id="tabSettings" hidden></section>
-      <section data-panel="tools" id="tabTools" hidden></section>
     </aside>
     <script type="module" src="/src/main.ts"></script>
   </body>

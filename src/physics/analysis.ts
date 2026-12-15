@@ -2,7 +2,7 @@ import type { Ball } from './ball';
 import type { Shot } from './collisions';
 import type { PhysicsParams } from './params';
 import { simulate, type SimEvent, type SimResult } from './simulate';
-import type { Pocket, Table } from './table';
+import type { Pocket, PocketId, Table } from './table';
 
 const deg = (r: number) => (r * 180) / Math.PI;
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -113,4 +113,37 @@ export function solveAim(
   }
   if (f1 === null) return { aimDeg: x0, errorDeg: f0 ?? NaN, ok: false };
   return { aimDeg: x1, errorDeg: f1, ok: Math.abs(f1) < 0.01 };
+}
+
+export interface PotOption {
+  pocket: PocketId;
+  aimDeg: number;
+  /** the cue ball also drops (or leaves the table) */
+  scratch: boolean;
+}
+
+/**
+ * Pockets the object ball can be sent into with this stroke (tip, speed,
+ * elevation). The geometry only drops impossible cuts; every option is a
+ * solved aim confirmed by a full simulation, so jumps and massé count too.
+ */
+export function pottablePockets(table: Table, balls: Ball[], cueId: number, objId: number, shot: Shot, P: PhysicsParams, maxCutDeg = 82): PotOption[] {
+  const cue = balls.find((b) => b.id === cueId);
+  const obj = balls.find((b) => b.id === objId);
+  if (!cue || !obj) return [];
+  const out: PotOption[] = [];
+  for (const p of table.pockets) {
+    const t = pocketTarget(table, p);
+    const ghost = ghostBallAim(cue, obj, t, P.R);
+    const toPocket = Math.atan2(t.y - obj.y, t.x - obj.x);
+    if (Math.abs(deg(wrap(toPocket - (ghost * Math.PI) / 180))) > maxCutDeg) continue;
+    const sol = solveAim(table, balls, cueId, objId, t, shot, P);
+    if (!sol.ok) continue;
+    const res = simulate(table, balls, cueId, { ...shot, aimDeg: sol.aimDeg }, P, { maxTime: 20 });
+    const potted = res.events.some((e) => e.type === 'pocket' && e.ball === objId && e.pocket === p.id);
+    if (!potted) continue;
+    const scratch = res.events.some((e) => (e.type === 'pocket' || e.type === 'offTable') && e.ball === cueId);
+    out.push({ pocket: p.id, aimDeg: sol.aimDeg, scratch });
+  }
+  return out;
 }

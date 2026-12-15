@@ -1,7 +1,7 @@
 import type { PhysicsParams } from './params';
 import type { PocketId } from './table';
 
-export type MotionState = 'stationary' | 'spinning' | 'sliding' | 'rolling' | 'pocketed';
+export type MotionState = 'stationary' | 'spinning' | 'sliding' | 'rolling' | 'airborne' | 'pocketed';
 
 /**
  * Ball kinematic state. Positions/velocities are in the table plane; angular
@@ -16,6 +16,9 @@ export interface Ball {
   wx: number;
   wy: number;
   wz: number;
+  /** height of the ball's bottom above the cloth (m) and its vertical speed; 0 unless airborne */
+  z: number;
+  vz: number;
   state: MotionState;
   pocket?: PocketId;
 }
@@ -24,7 +27,7 @@ export const EPS_V = 1e-6; // m/s
 export const EPS_W = 1e-4; // rad/s
 
 export function makeBall(id: number, x: number, y: number): Ball {
-  return { id, x, y, vx: 0, vy: 0, wx: 0, wy: 0, wz: 0, state: 'stationary' };
+  return { id, x, y, vx: 0, vy: 0, wx: 0, wy: 0, wz: 0, z: 0, vz: 0, state: 'stationary' };
 }
 
 export function cloneBall(b: Ball): Ball {
@@ -37,16 +40,52 @@ export function slip(b: Ball, R: number): [number, number] {
 }
 
 export function isMoving(b: Ball): boolean {
-  return b.state === 'sliding' || b.state === 'rolling' || b.state === 'spinning';
+  return b.state === 'sliding' || b.state === 'rolling' || b.state === 'spinning' || b.state === 'airborne';
 }
 
 export function isTranslating(b: Ball): boolean {
-  return b.state === 'sliding' || b.state === 'rolling';
+  return b.state === 'sliding' || b.state === 'rolling' || b.state === 'airborne';
+}
+
+/** Below this rebound speed a bouncing ball is treated as back on the cloth. */
+export const VZ_MIN = 0.05; // m/s
+
+/**
+ * Ball hitting the slate from above at vertical speed b.vz (< 0). Restitution
+ * on the normal, Coulomb friction (capped at the impulse that stops the slip)
+ * on the contact point. Leaves the ball airborne or back on the cloth.
+ */
+export function slateBounce(b: Ball, P: PhysicsParams): void {
+  const R = P.R;
+  const m = P.m;
+  const I = 0.4 * m * R * R;
+  const vin = Math.max(0, -b.vz);
+  const Pn = m * (1 + P.eSlate) * vin;
+  const [ux, uy] = slip(b, R);
+  const u = Math.hypot(ux, uy);
+  if (u > 1e-12 && Pn > 0) {
+    const F = Math.min(P.muSlate * Pn, (2 * m * u) / 7);
+    const Fx = (-F * ux) / u;
+    const Fy = (-F * uy) / u;
+    b.vx += Fx / m;
+    b.vy += Fy / m;
+    // contact at (0,0,-R): dw = r x F / I
+    b.wx += (R * Fy) / I;
+    b.wy += (-R * Fx) / I;
+  }
+  b.z = 0;
+  b.vz = P.eSlate * vin;
+  if (b.vz > VZ_MIN) b.state = 'airborne';
+  else {
+    b.vz = 0;
+    b.state = 'sliding';
+    classify(b, P);
+  }
 }
 
 /** Re-derive the motion state from kinematics (after an impulse). */
 export function classify(b: Ball, P: PhysicsParams): void {
-  if (b.state === 'pocketed') return;
+  if (b.state === 'pocketed' || b.state === 'airborne') return;
   const R = P.R;
   const [ux, uy] = slip(b, R);
   const speed = Math.hypot(b.vx, b.vy);
@@ -78,6 +117,9 @@ export function transitionTime(b: Ball, P: PhysicsParams): number {
       return Math.hypot(b.vx, b.vy) / (P.muRoll * P.g);
     case 'spinning':
       return Math.abs(b.wz) / spinDecel(P);
+    case 'airborne':
+      // time until the bottom of the ball is back at the cloth
+      return (b.vz + Math.sqrt(b.vz * b.vz + 2 * P.g * Math.max(0, b.z))) / P.g;
     default:
       return Infinity;
   }
@@ -104,10 +146,21 @@ export function acceleration(b: Ball, P: PhysicsParams): [number, number] {
  * If dt reaches the transition, the next state is snapped exactly.
  */
 export function evolve(b: Ball, dt: number, P: PhysicsParams): void {
-  if (dt <= 0 || b.state === 'stationary' || b.state === 'pocketed') return;
+  if (dt < 0 || b.state === 'stationary' || b.state === 'pocketed') return;
   const tEnd = transitionTime(b, P);
   const atEnd = dt >= tEnd * (1 - 1e-9);
   if (atEnd) dt = tEnd;
+
+  if (b.state === 'airborne') {
+    // ballistic: no cloth friction, spin unchanged
+    b.x += b.vx * dt;
+    b.y += b.vy * dt;
+    b.z += b.vz * dt - 0.5 * P.g * dt * dt;
+    b.vz -= P.g * dt;
+    if (atEnd) slateBounce(b, P);
+    return;
+  }
+  if (dt <= 0) return;
 
   // z-spin decays independently of the planar motion
   if (b.wz !== 0) {

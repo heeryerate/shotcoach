@@ -2,14 +2,15 @@
  * App controller: simulation, table canvas, pointer interaction and the
  * actions UI widgets call. UI modules subscribe to state topics via `on`.
  */
-import { contactSummary, ghostBallAim, pocketTarget, solveAim } from './physics/analysis';
+import { pocketTarget, pottablePockets, solveAim } from './physics/analysis';
 import { makeBall, type Ball } from './physics/ball';
 import type { Shot } from './physics/collisions';
-import { buildTrack, omegaAt, orientationAt } from './physics/orientation';
-import { simulate } from './physics/simulate';
+import { buildTrack, omegaAt, orientationAt, type Quat } from './physics/orientation';
+import { positionAt, simulate } from './physics/simulate';
 import { makeTable, POCKET_NAMES, TABLE_SPECS, type PocketId } from './physics/table';
+import { clampElev, clampTip } from './tip';
 import { generate, type GenMode, type GenSet } from './generator';
-import { DEFAULT_CUE_ORIENT, drawScene, View, type Overlay } from './render';
+import { DEFAULT_CUE_ORIENT, drawScene, OBJ_ORIENT, View, type Overlay } from './render';
 import { DEFAULT_SHOT, toHash, toJSON, type BallPlacement, type Scenario } from './scenario';
 import { diffFromDefault } from './physicsPresets';
 import { emit, KEYS, saveJSON, st } from './state';
@@ -51,15 +52,30 @@ export function requestDraw() {
   });
 }
 
-/** Cue-ball decorations for a moment of the shot (null = set-up). */
+/** Orientation track of a ball through the current prediction (built on demand). */
+function track(id: number) {
+  let tr = st.tracks.get(id);
+  if (!tr) {
+    tr = buildTrack(st.prediction!, id, R(), id === 0 ? DEFAULT_CUE_ORIENT : OBJ_ORIENT);
+    st.tracks.set(id, tr);
+  }
+  return tr;
+}
+
+/** Orientation of a ball at time t of the shot (null = set-up). */
+export function orientAt(id: number, t: number | null): Quat {
+  const rest = id === 0 ? DEFAULT_CUE_ORIENT : OBJ_ORIENT;
+  if (t == null || !st.prediction || !st.prediction.paths.has(id)) return rest;
+  return orientationAt(track(id), t);
+}
+
+/** Ball decorations for a moment of the shot (null = set-up). */
 export function look(t: number | null): Partial<Overlay> {
   const s = st.settings;
   const o: Partial<Overlay> = { grid: s.grid, cueStyle: s.cueStyle, cueOrient: DEFAULT_CUE_ORIENT };
   const p = st.prediction;
-  if (t != null && p && s.rotatingMarks) {
-    if (!st.cueTrack) st.cueTrack = buildTrack(p, 0, R(), DEFAULT_CUE_ORIENT);
-    o.cueOrient = orientationAt(st.cueTrack, t);
-  }
+  if (t != null && p && s.rotatingMarks) o.cueOrient = orientAt(0, t);
+  if (s.rotateObjects) o.orientOf = (id) => orientAt(id, t);
   if (s.spinArrows && p) {
     if (t == null) {
       const a = (st.shot.aimDeg * Math.PI) / 180;
@@ -87,17 +103,32 @@ function cueDirAt(t: number): [number, number] {
   return lastDir;
 }
 
+const frameHooks: ((t: number | null) => void)[] = [];
+/** Called after every table redraw with the shot time (null = set-up). */
+export function onFrame(fn: (t: number | null) => void) {
+  frameHooks.push(fn);
+}
+export const tableView = () => view;
+
 function draw() {
   if (!ctx) return;
+  try {
+    paintTable();
+  } finally {
+    const t = st.phase === 'setup' ? null : st.animT;
+    for (const f of frameHooks) f(t);
+  }
+}
+
+function paintTable() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   if (st.phase === 'setup') {
-    const tgt = st.target != null && st.mode === 'aim' ? potTarget() : null;
     drawScene(ctx, view, st.balls, R(), {
       ...look(null),
+      ...targetOverlay(),
       prediction: st.prediction,
       showCue: st.mode === 'aim' ? st.shot : null,
       selected: st.mode === 'edit' ? st.selected : null,
-      aimTarget: tgt,
     });
   } else {
     drawScene(ctx, view, st.balls, R(), { ...look(st.animT), prediction: st.prediction, animT: st.animT });
@@ -117,62 +148,136 @@ export function requestSim() {
 
 function runSim() {
   if (st.phase !== 'setup') return;
-  st.cueTrack = null;
+  if (needResolve) {
+    needResolve = false;
+    resolvePotLine();
+  }
+  st.tracks = new Map();
   st.prediction = st.balls.some((b) => b.id === 0) ? simulate(st.table, toBalls(st.balls), 0, st.shot, st.params) : null;
   emit('sim');
   persist();
   requestDraw();
 }
 
-// ---------------- outcome text ----------------
-const rps = (w: number) => (w / (2 * Math.PI)).toFixed(1);
-export function outcomeHTML(): string {
-  const p = st.prediction;
-  if (!p) return st.balls.some((b) => b.id === 0) ? '' : 'Add a cue ball to start.';
-  const a = (st.shot.aimDeg * Math.PI) / 180;
-  const w = p.strike.spin;
-  const top = -w.x * Math.sin(a) + w.y * Math.cos(a);
-  const lines: string[] = [];
-  lines.push(
-    `Cue ball <b>${p.strike.ballSpeed.toFixed(2)} m/s</b> (${(p.strike.ballSpeed * 2.237).toFixed(1)} mph) · ${top >= 0 ? 'top' : 'back'}spin ${rps(Math.abs(top))} rps · side ${rps(Math.abs(w.z))} rps` +
-      (Math.abs(p.strike.squirtDeg) > 0.005 ? ` · squirt ${Math.abs(p.strike.squirtDeg).toFixed(2)}°` : ''),
-  );
-  const c = contactSummary(p, 0);
-  lines.push(
-    c
-      ? `Hits <b>${c.objectBall}</b> · cut ${c.cutDeg.toFixed(1)}° · throw <b>${Math.abs(c.throwDeg).toFixed(2)}°</b> · object ball ${c.objectSpeedOut.toFixed(2)} m/s`
-      : 'No ball contacted',
-  );
-  const pots = p.events
-    .map((e) =>
-      e.type !== 'pocket'
-        ? ''
-        : e.ball === 0
-          ? `<span class="bad">SCRATCH (${POCKET_NAMES[e.pocket]})</span>`
-          : `<span class="good">${e.ball} → ${POCKET_NAMES[e.pocket]}</span>`,
-    )
-    .filter(Boolean)
-    .join(', ');
-  const rails = p.events.filter((e) => e.type === 'cushion' && e.ball === 0).length;
-  lines.push(`${pots || 'nothing pocketed'} · cue ball rails ${rails} · ${p.duration.toFixed(1)} s${p.truncated ? ' · (truncated)' : ''}`);
-  return lines.join('<br>');
-}
-
 // ---------------- shot ----------------
 const normAim = (d: number) => ((((d + 180) % 360) + 360) % 360) - 180;
+const STROKE_KEYS = ['tipX', 'tipY', 'speed', 'elevDeg'] as const;
+let needResolve = false;
 
 export function setShot(patch: Partial<Shot>) {
   Object.assign(st.shot, patch);
-  st.shot.aimDeg = normAim(st.shot.aimDeg);
+  const s = st.shot;
+  s.aimDeg = normAim(s.aimDeg);
+  s.elevDeg = clampElev(s.elevDeg);
+  [s.tipX, s.tipY] = clampTip(s.tipX, s.tipY, s.elevDeg);
+  const strokeChanged = STROKE_KEYS.some((k) => k in patch);
+  if (strokeChanged && !('aimDeg' in patch)) {
+    if (st.potLock && st.settings.keepPotLine) needResolve = true;
+    // pocket choices depend on the stroke; recompute when next asked
+    if (st.potOptions) st.potOptions = null;
+  }
   if (st.phase !== 'setup') backToSetup();
   emit('shot');
   requestSim();
 }
 
+/** Aim chosen by hand (table drag, jog, keys): releases the pot lock. */
+export function aimManually(deg: number) {
+  if (st.potLock) {
+    st.potLock = null;
+    emit('target');
+  }
+  setShot({ aimDeg: deg });
+}
+
 export function aimAt(x: number, y: number) {
   const cue = st.balls.find((b) => b.id === 0);
   if (!cue || Math.hypot(x - cue.x, y - cue.y) < R()) return;
-  setShot({ aimDeg: (Math.atan2(y - cue.y, x - cue.x) * 180) / Math.PI });
+  aimManually((Math.atan2(y - cue.y, x - cue.x) * 180) / Math.PI);
+}
+
+// ---------------- target ball -> pocket ----------------
+const pocketPoint = (id: PocketId) => pocketTarget(st.table, st.table.pockets.find((q) => q.id === id)!);
+const GREEN = 'rgb(102,187,106)';
+const AMBER = 'rgb(255,167,38)';
+
+/** Keep the object ball on its pot line for the current stroke. */
+function resolvePotLine() {
+  const L = st.potLock;
+  if (!L) return;
+  if (!st.balls.some((b) => b.id === 0) || !st.balls.some((b) => b.id === L.target)) {
+    clearTarget();
+    return;
+  }
+  const sol = solveAim(st.table, toBalls(st.balls), 0, L.target, pocketPoint(L.pocket), st.shot, st.params);
+  if (sol.ok) {
+    st.shot.aimDeg = normAim(sol.aimDeg);
+    emit('shot');
+  } else toast("Can't keep the pot line with this stroke");
+}
+
+function computeOptions() {
+  if (st.target == null || !st.balls.some((b) => b.id === 0)) return;
+  st.potOptions = pottablePockets(st.table, toBalls(st.balls), 0, st.target, st.shot, st.params);
+  if (!st.potOptions.length) toast(`No pocket for the ${st.target}-ball with this stroke: try power, a jump or massé`);
+  else toast(`Tap a highlighted pocket for the ${st.target}-ball`);
+}
+
+export function clearTarget() {
+  st.target = null;
+  st.potOptions = null;
+  st.potLock = null;
+  emit('target');
+  requestDraw();
+}
+
+/** Double-tap on an object ball: new target -> pocket choices; same target -> re-choose, then clear. */
+export function tapTarget(id: number) {
+  if (st.target === id && !st.potLock && st.potOptions) return clearTarget();
+  st.target = id;
+  st.potLock = null;
+  computeOptions();
+  emit('target');
+  requestDraw();
+}
+
+export function choosePocket(pid: PocketId) {
+  const opt = st.potOptions?.find((o) => o.pocket === pid);
+  if (!opt || st.target == null) return;
+  st.pocket = pid;
+  st.potLock = { target: st.target, pocket: pid };
+  st.potOptions = null;
+  if (opt.scratch) toast('Pots it, but the cue ball scratches');
+  emit('target');
+  setShot({ aimDeg: opt.aimDeg });
+}
+
+function targetOverlay(): Partial<Overlay> {
+  if (st.mode !== 'aim' || st.target == null) return {};
+  const ob = st.balls.find((b) => b.id === st.target);
+  if (!ob) return {};
+  const o: Partial<Overlay> = { target: { x: ob.x, y: ob.y } };
+  if (st.potOptions) o.pocketMarks = st.potOptions.map((op) => ({ ...pocketPoint(op.pocket), color: op.scratch ? AMBER : GREEN, chosen: false }));
+  if (st.potLock) {
+    const t = pocketPoint(st.potLock.pocket);
+    o.potLine = { x0: ob.x, y0: ob.y, x1: t.x, y1: t.y };
+    o.pocketMarks = [{ ...t, color: GREEN, chosen: true }];
+  }
+  return o;
+}
+
+function pocketOptionAt(x: number, y: number, px: number): PocketId | null {
+  let best: PocketId | null = null;
+  let bd = Math.max(0.1, px / view.scale);
+  for (const op of st.potOptions ?? []) {
+    const t = pocketPoint(op.pocket);
+    const d = Math.hypot(t.x - x, t.y - y);
+    if (d < bd) {
+      bd = d;
+      best = op.pocket;
+    }
+  }
+  return best;
 }
 
 // ---------------- animation ----------------
@@ -183,6 +288,7 @@ export function shoot() {
   if (!st.prediction) return;
   st.phase = 'animating';
   st.animT = 0;
+  st.camBall = 0;
   emit('phase');
   let last = performance.now();
   const step = (now: number) => {
@@ -216,7 +322,9 @@ export function backToSetup() {
 export function setLayout(balls: BallPlacement[]) {
   st.balls = balls.map((b) => ({ ...b }));
   st.selected = null;
-  if (st.target == null || !st.balls.some((b) => b.id === st.target)) st.target = st.balls.filter((b) => b.id !== 0).sort((a, b) => a.id - b.id)[0]?.id ?? null;
+  st.potOptions = null;
+  st.potLock = null;
+  if (st.target != null && !st.balls.some((b) => b.id === st.target)) st.target = null;
   emit('layout');
   backToSetup();
 }
@@ -260,7 +368,11 @@ export function addBall(id: number) {
 export function removeSelected() {
   if (st.selected == null) return;
   st.balls = st.balls.filter((b) => b.id !== st.selected);
-  if (st.target === st.selected) st.target = null;
+  if (st.target === st.selected) {
+    st.target = null;
+    st.potLock = null;
+    st.potOptions = null;
+  }
   st.selected = null;
   emit('layout');
   backToSetup();
@@ -300,7 +412,13 @@ export function runGenerator(opts: { set?: GenSet; mode?: GenMode; seed?: number
   if (isBreak) Object.assign(patch, { speed: g.speed ?? 8, tipX: 0, tipY: 0, elevDeg: 0 });
   else if (g.stroke) Object.assign(patch, g.stroke); // the stroke the generator verified
   else if (st.shot.speed >= 7) patch.speed = DEFAULT_SHOT.speed;
+  if (!g.stroke && !isBreak) patch.elevDeg = 0;
   setShot(patch);
+  // a verified pot: show its line and keep it while the stroke is tuned
+  if (!isBreak && g.stroke && g.target != null && g.pocket) {
+    st.potLock = { target: g.target, pocket: g.pocket };
+    emit('target');
+  }
   emit('gen');
   toast(g.note);
 }
@@ -308,60 +426,6 @@ export function runGenerator(opts: { set?: GenSet; mode?: GenMode; seed?: number
 /** Next = same generator, new seed. */
 export function next() {
   runGenerator();
-}
-
-// ---------------- pot helper ----------------
-export function potTarget() {
-  const p = st.table.pockets.find((q) => q.id === st.pocket);
-  return p ? pocketTarget(st.table, p) : null;
-}
-
-export function bestPocket(cue: BallPlacement, ob: BallPlacement): PocketId {
-  let best: PocketId = 'TR';
-  let bc = Infinity;
-  for (const p of st.table.pockets) {
-    const t = pocketTarget(st.table, p);
-    const a1 = Math.atan2(t.y - ob.y, t.x - ob.x);
-    const a2 = Math.atan2(ob.y - cue.y, ob.x - cue.x);
-    const cut = Math.abs(Math.atan2(Math.sin(a1 - a2), Math.cos(a1 - a2)));
-    if (cut < bc) {
-      bc = cut;
-      best = p.id;
-    }
-  }
-  return best;
-}
-
-function ghostFor(): number | null {
-  const cue = st.balls.find((b) => b.id === 0);
-  const ob = st.balls.find((b) => b.id === st.target);
-  const t = potTarget();
-  if (!cue || !ob || !t) return null;
-  return ghostBallAim(makeBall(0, cue.x, cue.y), makeBall(ob.id, ob.x, ob.y), t, R());
-}
-
-export function ghostAim() {
-  const a = ghostFor();
-  if (a == null) return;
-  setShot({ aimDeg: a });
-  st.solveInfo = 'Ghost-ball aim: geometry only (no throw, squirt or swerve).';
-  emit('tools');
-}
-
-export function exactAim() {
-  const t = potTarget();
-  const ghost = ghostFor();
-  if (st.target == null || !t || ghost == null) return;
-  const sol = solveAim(st.table, toBalls(st.balls), 0, st.target, t, st.shot, st.params);
-  if (!sol.ok) {
-    st.solveInfo = `Could not find a clean hit on the ${st.target}-ball (blocked or too thin?).`;
-    emit('tools');
-    return;
-  }
-  setShot({ aimDeg: sol.aimDeg });
-  const diff = sol.aimDeg - ghost;
-  st.solveInfo = `Exact aim ${sol.aimDeg.toFixed(2)}° — ${Math.abs(diff).toFixed(2)}° ${diff > 0 ? 'CCW' : 'CW'} of the ghost-ball line (throw + squirt for this spin and speed).`;
-  emit('tools');
 }
 
 // ---------------- table / params / scenario ----------------
@@ -457,11 +521,24 @@ function bindPointer() {
     if (press) clearTimeout(press.timer);
     press = null;
   };
+  // aim mode: a tap on an object ball waits to see if it is a double-tap
+  let ballTap: { id: number; x: number; y: number; moved: boolean } | null = null;
+  let lastTap: { id: number; t: number } | null = null;
+  let singleTimer = 0;
 
   canvas.addEventListener('pointerdown', (e) => {
     capture(canvas, e);
     const [x, y] = eventWorld(e);
-    if (st.phase !== 'setup') backToSetup();
+    if (st.phase !== 'setup') {
+      // during playback a tap on a ball points the spin cam at it
+      const b = st.settings.spinCam ? ballAtTime(x, y) : null;
+      if (b != null) {
+        st.camBall = b;
+        emit('cam');
+        return;
+      }
+      backToSetup();
+    }
     if (st.mode === 'edit') {
       const b = ballAt(x, y);
       st.selected = b ? b.id : null;
@@ -478,7 +555,20 @@ function bindPointer() {
         }, 550) };
       }
       requestDraw();
-    } else aimAt(x, y);
+      return;
+    }
+    // aim mode
+    const pk = st.potOptions ? pocketOptionAt(x, y, 26) : null;
+    if (pk) {
+      choosePocket(pk);
+      return;
+    }
+    const b = ballAt(x, y);
+    if (b && b.id !== 0) {
+      ballTap = { id: b.id, x: e.clientX, y: e.clientY, moved: false };
+      return;
+    }
+    aimAt(x, y);
   });
   canvas.addEventListener('pointermove', (e) => {
     if (!e.buttons) return;
@@ -489,29 +579,62 @@ function bindPointer() {
       dragging.x = x + dragOff[0];
       dragging.y = y + dragOff[1];
       settle(dragging);
+      if (st.potLock && st.settings.keepPotLine) needResolve = true;
+      st.potOptions = null;
       requestSim();
-    } else if (st.mode === 'aim') aimAt(x, y);
+    } else if (st.mode === 'aim' && st.phase === 'setup') {
+      if (ballTap && !ballTap.moved && Math.hypot(e.clientX - ballTap.x, e.clientY - ballTap.y) < 8) return;
+      if (ballTap) ballTap.moved = true;
+      aimAt(x, y);
+    }
   });
   const up = () => {
     cancelPress();
     if (dragging) emit('layout');
     dragging = null;
+    if (ballTap && !ballTap.moved) {
+      const id = ballTap.id;
+      const now = performance.now();
+      if (lastTap && lastTap.id === id && now - lastTap.t < 320) {
+        clearTimeout(singleTimer);
+        lastTap = null;
+        tapTarget(id);
+      } else {
+        lastTap = { id, t: now };
+        // a single tap aims at the ball's centre
+        const b = st.balls.find((q) => q.id === id);
+        clearTimeout(singleTimer);
+        singleTimer = window.setTimeout(() => b && aimAt(b.x, b.y), 320);
+      }
+    }
+    ballTap = null;
   };
   canvas.addEventListener('pointerup', up);
   canvas.addEventListener('pointercancel', up);
   canvas.addEventListener('dblclick', (e) => {
+    if (st.mode !== 'edit') return;
     const [x, y] = eventWorld(e);
     const b = ballAt(x, y);
-    if (!b) return;
-    if (st.mode === 'edit') toggleLock(b.id);
-    else if (b.id !== 0) {
-      st.target = b.id;
-      const cue = st.balls.find((c) => c.id === 0);
-      if (cue) st.pocket = bestPocket(cue, b);
-      emit('tools');
-      requestDraw();
-    }
+    if (b) toggleLock(b.id);
   });
+}
+
+/** Ball under (x, y) at the current playback time. */
+function ballAtTime(x: number, y: number): number | null {
+  const p = st.prediction;
+  if (!p) return null;
+  let best: number | null = null;
+  let bd = R() * 2.5;
+  for (const b of p.start) {
+    const q = positionAt(p, b.id, st.animT);
+    if (q.pocketed) continue;
+    const d = Math.hypot(q.x - x, q.y - y);
+    if (d < bd) {
+      bd = d;
+      best = b.id;
+    }
+  }
+  return best;
 }
 
 export function playbackLabel() {

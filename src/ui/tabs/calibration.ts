@@ -14,6 +14,8 @@ const PARAM_UI: { key: keyof PhysicsParams; label: string; step: number; help?: 
   { key: 'endMass', label: 'Shaft end mass (kg)', step: 0.0005, help: 'squirt: ≈0.008 standard shaft, ≈0.005 low-deflection' },
   { key: 'eTip', label: 'Tip restitution', step: 0.01 },
   { key: 'cueMass', label: 'Cue mass (kg)', step: 0.01 },
+  { key: 'eSlate', label: 'Slate bounce restitution', step: 0.02, help: 'jump height: the bounce off the bed after an elevated hit' },
+  { key: 'muSlate', label: 'Slate bounce friction', step: 0.01 },
 ];
 
 export function initCalibrationTab(root: HTMLElement) {

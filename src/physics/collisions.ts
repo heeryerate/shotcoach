@@ -1,4 +1,4 @@
-import { classify, type Ball } from './ball';
+import { classify, slateBounce, VZ_MIN, type Ball } from './ball';
 import type { PhysicsParams } from './params';
 
 /**
@@ -21,6 +21,8 @@ export interface StrikeInfo {
   ballSpeed: number;
   squirtDeg: number;
   spin: { x: number; y: number; z: number };
+  /** upward speed after the slate bounce (0 = the ball stays on the cloth) */
+  jumpSpeed: number;
 }
 
 /** Squirt (cue-ball deflection) from the end-mass model, Alciatore TP A.31. */
@@ -33,9 +35,10 @@ export function squirtAngle(tipX: number, P: PhysicsParams): number {
 
 /**
  * Instantaneous cue strike: an impulse along the cue axis applied at the tip
- * contact point. Effective-mass impulse with tip restitution; the vertical
- * component is absorbed by the slate. Squirt is applied as a rotation of the
- * resulting velocity away from the english side.
+ * contact point. Effective-mass impulse with tip restitution. With an elevated
+ * cue the downward part drives the ball into the slate, which bounces it back
+ * up (jump) with cloth friction on the contact. Squirt is applied as a rotation
+ * of the horizontal velocity away from the english side.
  */
 export function strike(ball: Ball, shot: Shot, P: PhysicsParams): StrikeInfo {
   const phi = (shot.aimDeg * Math.PI) / 180;
@@ -76,12 +79,19 @@ export function strike(ball: Ball, shot: Shot, P: PhysicsParams): StrikeInfo {
   ball.wx = (J * PxJ[0]) / I;
   ball.wy = (J * PxJ[1]) / I;
   ball.wz = (J * PxJ[2]) / I;
+  ball.z = 0;
+  ball.vz = (J * j[2]) / m;
   ball.state = 'sliding';
-  classify(ball, P);
+  if (ball.vz < -1e-9) slateBounce(ball, P);
+  else {
+    ball.vz = 0;
+    classify(ball, P);
+  }
   return {
-    ballSpeed: Math.hypot(vx, vy),
+    ballSpeed: Math.hypot(ball.vx, ball.vy),
     squirtDeg: (alpha * 180) / Math.PI,
     spin: { x: ball.wx, y: ball.wy, z: ball.wz },
+    jumpSpeed: ball.vz,
   };
 }
 
@@ -102,14 +112,18 @@ export function resolveBallBall(a: Ball, b: Ball, P: PhysicsParams): BallBallInf
   const R = P.R;
   const m = P.m;
   const I = 0.4 * m * R * R;
+  const air = a.state === 'airborne' || b.state === 'airborne';
   let nx = b.x - a.x;
   let ny = b.y - a.y;
-  const d = Math.hypot(nx, ny);
+  let nz = air ? b.z - a.z : 0;
+  const d = Math.hypot(nx, ny, nz);
   nx /= d;
   ny /= d;
+  nz /= d;
   const dvx = a.vx - b.vx;
   const dvy = a.vy - b.vy;
-  const vn = dvx * nx + dvy * ny;
+  const dvz = air ? a.vz - b.vz : 0;
+  const vn = dvx * nx + dvy * ny + dvz * nz;
   if (vn <= 0) return null;
 
   const Jn = ((m * (1 + P.eBall)) / 2) * vn;
@@ -118,18 +132,26 @@ export function resolveBallBall(a: Ball, b: Ball, P: PhysicsParams): BallBallInf
   const Wx = a.wx + b.wx;
   const Wy = a.wy + b.wy;
   const Wz = a.wz + b.wz;
-  let rx = dvx + R * (-Wz * ny);
-  let ry = dvy + R * (Wz * nx);
-  const rz = R * (Wx * ny - Wy * nx);
-  const rn = rx * nx + ry * ny;
+  let rx = dvx + R * (Wy * nz - Wz * ny);
+  let ry = dvy + R * (Wz * nx - Wx * nz);
+  let rz = dvz + R * (Wx * ny - Wy * nx);
+  const rn = rx * nx + ry * ny + rz * nz;
   rx -= rn * nx;
   ry -= rn * ny;
+  rz -= rn * nz;
   const tmag = Math.hypot(rx, ry, rz);
 
-  a.vx -= (Jn * nx) / m;
-  a.vy -= (Jn * ny) / m;
-  b.vx += (Jn * nx) / m;
-  b.vy += (Jn * ny) / m;
+  const kick = (Jx: number, Jy: number, Jz: number) => {
+    a.vx -= Jx / m;
+    a.vy -= Jy / m;
+    b.vx += Jx / m;
+    b.vy += Jy / m;
+    if (air) {
+      a.vz -= Jz / m;
+      b.vz += Jz / m;
+    }
+  };
+  kick(Jn * nx, Jn * ny, Jn * nz);
 
   let info: BallBallInfo = { slipSpeed: tmag, mu: 0, geared: false };
   if (tmag > 1e-9) {
@@ -139,14 +161,11 @@ export function resolveBallBall(a: Ball, b: Ball, P: PhysicsParams): BallBallInf
     const tx = rx / tmag;
     const ty = ry / tmag;
     const tz = rz / tmag;
-    a.vx -= (Jt * tx) / m;
-    a.vy -= (Jt * ty) / m;
-    b.vx += (Jt * tx) / m;
-    b.vy += (Jt * ty) / m;
+    kick(Jt * tx, Jt * ty, Jt * tz);
     // dw = -(R Jt / I) (n x t) for both balls
     const k = (R * Jt) / I;
-    const cx = ny * tz;
-    const cy = -nx * tz;
+    const cx = ny * tz - nz * ty;
+    const cy = nz * tx - nx * tz;
     const cz = nx * ty - ny * tx;
     a.wx -= k * cx;
     a.wy -= k * cy;
@@ -156,8 +175,15 @@ export function resolveBallBall(a: Ball, b: Ball, P: PhysicsParams): BallBallInf
     b.wz -= k * cz;
     info = { slipSpeed: tmag, mu, geared: Jt >= Jstop };
   }
-  classify(a, P);
-  classify(b, P);
+  for (const q of [a, b]) {
+    if (q.state === 'airborne') continue;
+    // a ball on the cloth: the slate takes any downward push; a big upward one lifts it
+    if (q.vz > VZ_MIN) q.state = 'airborne';
+    else {
+      q.vz = 0;
+      classify(q, P);
+    }
+  }
   return info;
 }
 
@@ -217,7 +243,9 @@ export function resolveCushion(b: Ball, nx: number, ny: number, P: PhysicsParams
   b.wx = wx * nx - wy * ny;
   b.wy = wx * ny + wy * nx;
   b.wz = wz;
-  b.state = 'sliding';
-  classify(b, P);
+  if (b.state !== 'airborne') {
+    b.state = 'sliding';
+    classify(b, P);
+  }
   return true;
 }

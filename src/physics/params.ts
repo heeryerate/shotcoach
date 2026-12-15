@@ -36,6 +36,10 @@ export interface PhysicsParams {
   eTip: number;
   /** effective shaft end-mass (kg); governs squirt. ~8 g standard, ~5 g low-deflection */
   endMass: number;
+  /** ball-slate (through the cloth) restitution, for jumps and landings */
+  eSlate: number;
+  /** ball-cloth friction during a bounce on the slate */
+  muSlate: number;
 }
 
 export const DEFAULT_PARAMS: PhysicsParams = {
@@ -55,4 +59,6 @@ export const DEFAULT_PARAMS: PhysicsParams = {
   cueMass: 0.54, // 19 oz
   eTip: 0.75,
   endMass: 0.008,
+  eSlate: 0.5,
+  muSlate: 0.2,
 };

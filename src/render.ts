@@ -1,5 +1,6 @@
 import type { Shot } from './physics/collisions';
-import { qrot, type Quat } from './physics/orientation';
+import { TIP_PRESETS } from './tip';
+import { qaxis, qrot, type Quat } from './physics/orientation';
 import { positionAt, type PathSegment, type SimResult } from './physics/simulate';
 import type { Table } from './physics/table';
 import type { BallPlacement } from './scenario';
@@ -74,7 +75,12 @@ export interface Overlay {
   animT?: number | null;
   showCue?: Shot | null;
   selected?: number | null;
-  aimTarget?: { x: number; y: number } | null;
+  /** target ball ring, pockets it can go in, and the chosen pot line */
+  target?: { x: number; y: number } | null;
+  pocketMarks?: { x: number; y: number; color: string; chosen: boolean }[];
+  potLine?: { x0: number; y0: number; x1: number; y1: number } | null;
+  /** orientation of object balls (rotating number / stripe) */
+  orientOf?: ((id: number) => Quat | undefined) | null;
   caption?: string;
   grid?: boolean;
   cueStyle?: CueStyle;
@@ -97,6 +103,37 @@ function pathPoints(segs: PathSegment[]): [number, number][] {
     }
   }
   return pts;
+}
+
+/** Stroke a path; stretches in the air are dotted, landings get a small mark. */
+function strokeSegs(ctx: CanvasRenderingContext2D, v: View, segs: PathSegment[], dash: number[] = []) {
+  let i = 0;
+  while (i < segs.length) {
+    const air = segs[i].state === 'airborne';
+    let j = i;
+    while (j < segs.length && (segs[j].state === 'airborne') === air) j++;
+    const run = segs.slice(i, j);
+    ctx.save();
+    if (air) {
+      ctx.setLineDash([2, 5]);
+      ctx.lineCap = 'round';
+    } else ctx.setLineDash(dash);
+    strokePath(ctx, v, pathPoints(run));
+    ctx.restore();
+    if (air) {
+      const last = run[run.length - 1];
+      const t = last.t1 - last.t0;
+      const [lx, ly] = v.toScreen(last.x0 + last.vx0 * t, last.y0 + last.vy0 * t);
+      ctx.save();
+      ctx.setLineDash([]);
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(lx, ly, 3.5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    i = j;
+  }
 }
 
 function strokePath(ctx: CanvasRenderingContext2D, v: View, pts: [number, number][], tMax?: number) {
@@ -206,24 +243,137 @@ export interface BallLook {
   locked?: boolean;
   cueStyle?: CueStyle;
   orient?: Quat;
+  /** height of the ball bottom above the cloth (m): drawn bigger, shadow offset */
+  lift?: number;
+}
+
+/** Object balls start with the number facing up (body +x -> world +z). */
+export const OBJ_ORIENT: Quat = qaxis(0, 1, 0, -Math.PI / 2);
+
+/** World (x, y) vector -> screen offset vector for this view. */
+function screenVec(v: View, wx: number, wy: number): [number, number] {
+  const a = v.angleToScreen(Math.atan2(wy, wx));
+  const m = Math.hypot(wx, wy);
+  return [Math.cos(a) * m, Math.sin(a) * m];
+}
+
+/**
+ * Outline of the visible part of a spherical cap (axis `a` in world frame,
+ * angular radius acos(cosA)) as seen from above, on a ball drawn at (sx, sy)
+ * with radius r. Returns false if none of it is visible.
+ */
+function capPath(ctx: CanvasRenderingContext2D, v: View, sx: number, sy: number, r: number, a: [number, number, number], cosA: number): boolean {
+  const sinA = Math.sqrt(1 - cosA * cosA);
+  // orthonormal basis (u, w) perpendicular to a
+  const t: [number, number, number] = Math.abs(a[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
+  let u: [number, number, number] = [a[1] * t[2] - a[2] * t[1], a[2] * t[0] - a[0] * t[2], a[0] * t[1] - a[1] * t[0]];
+  const ul = Math.hypot(...u);
+  u = [u[0] / ul, u[1] / ul, u[2] / ul];
+  const w: [number, number, number] = [a[1] * u[2] - a[2] * u[1], a[2] * u[0] - a[0] * u[2], a[0] * u[1] - a[1] * u[0]];
+  const N = 48;
+  const pts: [number, number, number][] = [];
+  for (let k = 0; k < N; k++) {
+    const th = (2 * Math.PI * k) / N;
+    const c = Math.cos(th) * sinA;
+    const s2 = Math.sin(th) * sinA;
+    pts.push([a[0] * cosA + u[0] * c + w[0] * s2, a[1] * cosA + u[1] * c + w[1] * s2, a[2] * cosA + u[2] * c + w[2] * s2]);
+  }
+  const vis = pts.map((p) => p[2] >= 0);
+  const nVis = vis.filter(Boolean).length;
+  if (nVis === 0) {
+    // whole rim hidden: either the cap covers the top of the ball or none of it shows
+    if (a[2] <= 0) return false;
+    ctx.beginPath();
+    ctx.arc(sx, sy, r, 0, Math.PI * 2);
+    return true;
+  }
+  const P = (p: [number, number, number]) => {
+    const [ox, oy] = screenVec(v, p[0] * r, p[1] * r);
+    return [sx + ox, sy + oy] as const;
+  };
+  ctx.beginPath();
+  if (nVis === N) {
+    pts.forEach((p, i) => (i ? ctx.lineTo(...P(p)) : ctx.moveTo(...P(p))));
+    ctx.closePath();
+    return true;
+  }
+  // contiguous visible run, then back along the limb on the cap's side
+  let start = 0;
+  while (!(vis[start] && !vis[(start - 1 + N) % N])) start++;
+  const run: [number, number, number][] = [];
+  for (let k = 0; k < N && vis[(start + k) % N]; k++) run.push(pts[(start + k) % N]);
+  run.forEach((p, i) => (i ? ctx.lineTo(...P(p)) : ctx.moveTo(...P(p))));
+  const first = run[0];
+  const last = run[run.length - 1];
+  const sa = (p: [number, number, number]) => Math.atan2(screenVec(v, p[0], p[1])[1], screenVec(v, p[0], p[1])[0]);
+  const a0 = sa(last);
+  const a1 = sa(first);
+  const mid = (Math.atan2(screenVec(v, a[0], a[1])[1], screenVec(v, a[0], a[1])[0]));
+  // pick the limb direction whose midpoint lies toward the cap axis
+  const ccwSpan = (((a1 - a0) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+  const ccwMid = a0 + ccwSpan / 2;
+  const useCcw = Math.cos(ccwMid - mid) >= Math.cos(ccwMid + Math.PI - mid);
+  ctx.arc(sx, sy, r, a0, a1, !useCcw);
+  ctx.closePath();
+  return true;
+}
+
+/** Number disk and stripe of an object ball for orientation q. */
+function drawObjectMarks(ctx: CanvasRenderingContext2D, v: View, sx: number, sy: number, r: number, id: number, q: Quat) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(sx, sy, r, 0, Math.PI * 2);
+  ctx.clip();
+  if (id > 8) {
+    // stripe: white caps around body +-z
+    ctx.fillStyle = '#f8f6ee';
+    const az = qrot(q, [0, 0, 1]);
+    for (const sgn of [1, -1]) if (capPath(ctx, v, sx, sy, r, [az[0] * sgn, az[1] * sgn, az[2] * sgn], 0.55)) ctx.fill();
+  }
+  // number disk around body +x
+  const n = qrot(q, [1, 0, 0]);
+  ctx.fillStyle = '#fff';
+  if (capPath(ctx, v, sx, sy, r, n, Math.cos(Math.PI / 6))) ctx.fill();
+  if (n[2] > 0.35 && r > 6) {
+    const [ox, oy] = screenVec(v, n[0] * r * Math.sqrt(0.75), n[1] * r * Math.sqrt(0.75));
+    const phi = Math.atan2(oy, ox);
+    ctx.translate(sx + ox, sy + oy);
+    ctx.rotate(phi);
+    ctx.scale(n[2], 1);
+    ctx.rotate(-phi);
+    ctx.fillStyle = '#111';
+    ctx.font = `bold ${Math.max(7, r * 0.62)}px system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(id), 0, r * 0.04);
+  }
+  ctx.restore();
 }
 
 export function drawBall(ctx: CanvasRenderingContext2D, v: View, id: number, x: number, y: number, R: number, alpha = 1, look: BallLook = {}) {
   const ring = look.ring;
-  const [sx, sy] = v.toScreen(x, y);
-  const r = R * v.scale;
+  const [gx, gy] = v.toScreen(x, y);
+  const lift = Math.max(0, look.lift ?? 0);
+  // a ball in the air looks bigger and floats up-left of its shadow
+  const r = R * v.scale * (1 + lift * 5);
+  const sx = gx - lift * v.scale * 0.5;
+  const sy = gy - lift * v.scale * 0.7;
   ctx.save();
   ctx.globalAlpha = alpha;
   if (alpha === 1) {
-    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.fillStyle = `rgba(0,0,0,${lift > 0 ? 0.25 : 0.35})`;
     ctx.beginPath();
-    ctx.arc(sx + r * 0.12, sy + r * 0.15, r, 0, Math.PI * 2);
+    ctx.arc(gx + R * v.scale * 0.12, gy + R * v.scale * 0.15, R * v.scale, 0, Math.PI * 2);
     ctx.fill();
   }
   const col = ballColor(id);
   ctx.beginPath();
   ctx.arc(sx, sy, r, 0, Math.PI * 2);
-  if (id > 8) {
+  if (id > 0 && look.orient) {
+    ctx.fillStyle = col;
+    ctx.fill();
+    drawObjectMarks(ctx, v, sx, sy, r, id, look.orient);
+  } else if (id > 8) {
     ctx.fillStyle = '#f8f6ee';
     ctx.fill();
     ctx.save();
@@ -235,7 +385,7 @@ export function drawBall(ctx: CanvasRenderingContext2D, v: View, id: number, x: 
     ctx.fillStyle = col;
     ctx.fill();
   }
-  if (id > 0 && r > 6) {
+  if (id > 0 && r > 6 && !look.orient) {
     ctx.fillStyle = '#fff';
     ctx.beginPath();
     ctx.arc(sx, sy, r * 0.5, 0, Math.PI * 2);
@@ -480,8 +630,7 @@ export function drawScene(
       ctx.lineWidth = id === 0 ? 2 : 2.5;
       ctx.strokeStyle = id === 0 ? 'rgba(255,255,255,0.9)' : ballColor(id);
       if (id === 8) ctx.strokeStyle = '#9aa0a6';
-      if (id === 0) ctx.setLineDash([7, 4]);
-      strokePath(ctx, v, pathPoints(segs));
+      strokeSegs(ctx, v, segs, id === 0 ? [7, 4] : []);
       ctx.restore();
     }
     const first = pred.events.find((e) => e.type === 'ball');
@@ -501,24 +650,24 @@ export function drawScene(
   if (pred && o.animT != null) {
     for (const [id, segs] of pred.paths) {
       if (segs.length === 0) continue;
-      const pts = pathPoints(segs.filter((s) => s.t0 <= o.animT!).map((s) => (s.t1 > o.animT! ? { ...s, t1: o.animT! } : s)));
+      const done = segs.filter((s) => s.t0 <= o.animT!).map((s) => (s.t1 > o.animT! ? { ...s, t1: o.animT! } : s));
       ctx.save();
       ctx.globalAlpha = 0.5;
       ctx.lineWidth = 1.5;
       ctx.strokeStyle = id === 0 ? '#fff' : ballColor(id);
-      strokePath(ctx, v, pts);
+      strokeSegs(ctx, v, done);
       ctx.restore();
     }
     for (const b of pred.start) {
       const p = positionAt(pred, b.id, o.animT);
       if (p.pocketed) continue;
-      drawBall(ctx, v, b.id, p.x, p.y, R, 1, b.id === 0 ? cueLook() : {});
+      drawBall(ctx, v, b.id, p.x, p.y, R, 1, { ...(b.id === 0 ? cueLook() : { orient: o.orientOf?.(b.id) }), lift: p.z });
       if (b.id === 0 && o.spin) drawSpin(ctx, v, p.x, p.y, R, o.spin.w, o.spin.dir);
     }
   } else {
     for (const b of balls)
       drawBall(ctx, v, b.id, b.x, b.y, R, 1, {
-        ...(b.id === 0 ? cueLook() : {}),
+        ...(b.id === 0 ? cueLook() : { orient: o.orientOf?.(b.id) }),
         ring: o.selected === b.id ? '#ffd54a' : undefined,
         locked: b.locked,
       });
@@ -528,16 +677,37 @@ export function drawScene(
     if (cue && o.tipBadge) drawTipBadge(ctx, v, cue.x, cue.y, R, o.tipBadge.tipX, o.tipBadge.tipY);
   }
 
-  if (o.aimTarget) {
+  if (o.potLine) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,213,74,0.55)';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([2, 4]);
+    ctx.beginPath();
+    ctx.moveTo(...v.toScreen(o.potLine.x0, o.potLine.y0));
+    ctx.lineTo(...v.toScreen(o.potLine.x1, o.potLine.y1));
+    ctx.stroke();
+    ctx.restore();
+  }
+  if (o.target) {
+    const [sx, sy] = v.toScreen(o.target.x, o.target.y);
     ctx.save();
     ctx.strokeStyle = '#ffd54a';
-    ctx.lineWidth = 1.5;
-    const [sx, sy] = v.toScreen(o.aimTarget.x, o.aimTarget.y);
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(sx - 6, sy);
-    ctx.lineTo(sx + 6, sy);
-    ctx.moveTo(sx, sy - 6);
-    ctx.lineTo(sx, sy + 6);
+    ctx.arc(sx, sy, R * v.scale + 5, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+  for (const m of o.pocketMarks ?? []) {
+    const [sx, sy] = v.toScreen(m.x, m.y);
+    const rr = Math.max(10, 0.06 * v.scale);
+    ctx.save();
+    ctx.strokeStyle = m.color;
+    ctx.fillStyle = m.color.replace(/rgb\((.*)\)/, 'rgba($1,0.18)');
+    ctx.lineWidth = m.chosen ? 3.5 : 2;
+    ctx.beginPath();
+    ctx.arc(sx, sy, rr, 0, Math.PI * 2);
+    ctx.fill();
     ctx.stroke();
     ctx.restore();
   }
@@ -553,7 +723,7 @@ export function drawScene(
 }
 
 /** Cue-ball face diagram for choosing the tip contact point. */
-export function drawTipPicker(ctx: CanvasRenderingContext2D, size: number, tipX: number, tipY: number) {
+export function drawTipPicker(ctx: CanvasRenderingContext2D, size: number, tipX: number, tipY: number, elevDeg = 0) {
   const c = size / 2;
   const r = size * 0.42;
   ctx.clearRect(0, 0, size, size);
@@ -567,19 +737,30 @@ export function drawTipPicker(ctx: CanvasRenderingContext2D, size: number, tipX:
   ctx.arc(c, c, r, 0, Math.PI * 2);
   ctx.arc(c, c, r * 0.5, 0, Math.PI * 2, true);
   ctx.fill();
+  // elevated cue: no draw (lower half) allowed
+  if (elevDeg > 0) {
+    ctx.fillStyle = 'rgba(40,40,40,0.45)';
+    ctx.beginPath();
+    ctx.arc(c, c, r, 0, Math.PI);
+    ctx.closePath();
+    ctx.fill();
+  }
   ctx.strokeStyle = 'rgba(0,0,0,0.25)';
   ctx.lineWidth = 1;
-  for (const k of [0.25, 0.5]) {
-    ctx.beginPath();
-    ctx.arc(c, c, r * k, 0, Math.PI * 2);
-    ctx.stroke();
-  }
   ctx.beginPath();
   ctx.moveTo(c - r, c);
   ctx.lineTo(c + r, c);
   ctx.moveTo(c, c - r);
   ctx.lineTo(c, c + r);
   ctx.stroke();
+  // presets: 3 rings x 8 directions + centre
+  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  for (const [px, py] of TIP_PRESETS) {
+    if (elevDeg > 0 && py < 0) continue;
+    ctx.beginPath();
+    ctx.arc(c + px * r, c - py * r, Math.max(1.5, r * 0.035), 0, Math.PI * 2);
+    ctx.fill();
+  }
   ctx.fillStyle = '#1565c0';
   ctx.beginPath();
   ctx.arc(c + tipX * r, c - tipY * r, Math.max(5, r * 0.1), 0, Math.PI * 2);
@@ -587,4 +768,35 @@ export function drawTipPicker(ctx: CanvasRenderingContext2D, size: number, tipX:
   ctx.strokeStyle = '#fff';
   ctx.lineWidth = 2;
   ctx.stroke();
+}
+
+/**
+ * One ball magnified (spin cam): same projection and rotation as the table
+ * view `base`, centred in a w x h canvas with the ball filling `fill` of it.
+ */
+export function drawBallCam(
+  ctx: CanvasRenderingContext2D,
+  base: View,
+  w: number,
+  h: number,
+  cx: number,
+  cy: number,
+  id: number,
+  R: number,
+  look: BallLook,
+  spin?: { w: [number, number, number]; dir: [number, number] } | null,
+) {
+  const v = new View(base.table, w, h);
+  v.rotated = base.rotated;
+  v.scale = (Math.min(w, h) * 0.3) / R;
+  // place world (0, 0) at (cx, cy)
+  if (v.rotated) {
+    v.ox = cx - base.table.W * v.scale;
+    v.oy = cy - base.table.L * v.scale;
+  } else {
+    v.ox = cx;
+    v.oy = cy - base.table.W * v.scale;
+  }
+  drawBall(ctx, v, id, 0, 0, R, 1, { ...look, lift: 0 });
+  if (spin) drawSpin(ctx, v, 0, 0, R * 0.55, spin.w, spin.dir);
 }

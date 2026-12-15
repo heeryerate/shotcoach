@@ -41,6 +41,7 @@ export function segmentOmega(s: PathSegment, t: number, R: number): [number, num
   const dt = Math.max(0, Math.min(t, s.t1) - s.t0);
   const wzm = Math.max(0, Math.abs(s.wz0) - s.wzDecel * dt);
   const wz = Math.sign(s.wz0) * wzm;
+  if (s.state === 'airborne') return [s.wx0, s.wy0, s.wz0];
   if (s.state === 'sliding') return [s.wx0 + s.awx * dt, s.wy0 + s.awy * dt, wz];
   if (s.state === 'rolling') {
     const vx = s.vx0 + s.ax * dt;

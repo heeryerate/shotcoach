@@ -6,6 +6,7 @@ import type { GenMode, GenSet } from './generator';
 import type { CueStyle } from './render';
 import { DEFAULT_SHOT, type BallPlacement } from './scenario';
 import type { OrientationTrack } from './physics/orientation';
+import type { PotOption } from './physics/analysis';
 import type { PhysicsPreset } from './physicsPresets';
 
 export interface Settings {
@@ -16,6 +17,12 @@ export interface Settings {
   tipDot: boolean;
   grid: boolean;
   playback: number;
+  /** numbers and stripes turn with the balls */
+  rotateObjects: boolean;
+  /** magnified view of one ball's spin */
+  spinCam: boolean;
+  /** with a target and pocket chosen, re-aim so tip/power/elevation changes keep the pot */
+  keepPotLine: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -26,6 +33,9 @@ export const DEFAULT_SETTINGS: Settings = {
   tipDot: true,
   grid: false,
   playback: 1,
+  rotateObjects: true,
+  spinCam: true,
+  keepPotLine: true,
 };
 
 export interface State {
@@ -38,16 +48,22 @@ export interface State {
   shot: Shot;
   mode: 'aim' | 'edit';
   selected: number | null;
-  /** pot-helper target ball and pocket */
+  /** target ball (double-tap) and the pocket it is being sent to */
   target: number | null;
   pocket: PocketId;
+  /** pockets the target can be potted in with the current stroke (shown until one is chosen) */
+  potOptions: PotOption[] | null;
+  /** target + pocket fixed: the aim follows stroke changes when keepPotLine is on */
+  potLock: { target: number; pocket: PocketId } | null;
   prediction: SimResult | null;
-  cueTrack: OrientationTrack | null;
+  /** per-ball orientation tracks for the current prediction (built lazily) */
+  tracks: Map<number, OrientationTrack>;
+  /** ball shown in the spin cam */
+  camBall: number;
   phase: 'setup' | 'animating' | 'done';
   animT: number;
   settings: Settings;
   gen: { set: GenSet; mode: GenMode; seed: number; note: string };
-  solveInfo: string;
 }
 
 export const st: State = {
@@ -61,17 +77,19 @@ export const st: State = {
   selected: null,
   target: null,
   pocket: 'TR',
+  potOptions: null,
+  potLock: null,
   prediction: null,
-  cueTrack: null,
+  tracks: new Map(),
+  camBall: 0,
   phase: 'setup',
   animT: 0,
   settings: { ...DEFAULT_SETTINGS },
   gen: { set: 'three', mode: 'best', seed: 1, note: '' },
-  solveInfo: '',
 };
 
 /** What changed; UI modules re-render the parts they care about. */
-export type Topic = 'shot' | 'layout' | 'params' | 'settings' | 'sim' | 'phase' | 'mode' | 'gen' | 'presets' | 'tools';
+export type Topic = 'shot' | 'layout' | 'params' | 'settings' | 'sim' | 'phase' | 'mode' | 'gen' | 'presets' | 'target' | 'cam';
 type Listener = (t: Topic) => void;
 const listeners = new Set<Listener>();
 export function on(fn: Listener) {

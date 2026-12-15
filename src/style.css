@@ -129,17 +129,16 @@ button i + span {
   background: #2a313c;
 }
 
-/* ---------- stage ---------- */
+/* ---------- stage: table | right panel ---------- */
 .stage {
   display: grid;
-  grid-template-columns: 46px 1fr 150px;
-  grid-template-areas: 'power canvas ctrl';
+  grid-template-columns: 1fr 112px;
   gap: 8px;
   padding: 8px;
+  padding-bottom: max(8px, env(safe-area-inset-bottom));
   min-height: 0;
 }
 .canvas-wrap {
-  grid-area: canvas;
   position: relative;
   min-width: 0;
   min-height: 0;
@@ -152,6 +151,20 @@ button i + span {
   touch-action: none;
   cursor: crosshair;
 }
+.spincam {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 132px;
+  height: 150px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(13, 17, 23, 0.82);
+  touch-action: none;
+}
+.spincam.br { top: auto; bottom: 6px; }
+.spincam.bl { top: auto; bottom: 6px; right: auto; left: 6px; }
+.spincam.tl { right: auto; left: 6px; }
 .toast {
   position: absolute;
   left: 50%;
@@ -166,18 +179,42 @@ button i + span {
   opacity: 0;
   transition: opacity 0.25s;
   pointer-events: none;
+  z-index: 2;
 }
 .toast.show {
   opacity: 1;
 }
 
-/* power bar */
-.power {
-  grid-area: power;
-  position: relative;
-  align-self: center;
-  height: min(70%, 420px);
+/* right panel: tip, elevation, power, fine aim */
+.panel {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  min-height: 0;
+  min-width: 0;
+}
+#tipPicker {
   width: 100%;
+  aspect-ratio: 1;
+  touch-action: none;
+  cursor: pointer;
+}
+#elevGauge {
+  width: 100%;
+  aspect-ratio: 1.25;
+  touch-action: none;
+  cursor: pointer;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #161b22;
+}
+.power {
+  position: relative;
+  flex: 1;
+  min-height: 90px;
+  width: 52px;
+  align-self: center;
   border: 1px solid var(--line);
   border-radius: 10px;
   background: linear-gradient(to top, #1b2a1f, #2a2a17 60%, #331a1a);
@@ -207,48 +244,9 @@ button i + span {
   pointer-events: none;
   white-space: nowrap;
 }
-
-/* tip + angle */
-.ctrl {
-  grid-area: ctrl;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  min-width: 0;
-}
-#tipPicker {
-  width: 120px;
-  height: 120px;
-  touch-action: none;
-  cursor: pointer;
-}
-.angle {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 6px;
-  width: 100%;
-  min-width: 0;
-}
-#aimInput {
-  width: 100%;
-  text-align: center;
-  font-weight: 700;
-  font-size: 16px;
-}
-.nudges {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 4px;
-}
-.nudges button {
-  padding: 3px 0;
-  font-size: 12px;
-}
 .jog {
-  height: 26px;
+  height: 30px;
+  flex: none;
   border: 1px solid var(--line);
   border-radius: 6px;
   background: repeating-linear-gradient(90deg, #2a313c 0 1px, transparent 1px 8px), #161b22;
@@ -256,38 +254,19 @@ button i + span {
   cursor: ew-resize;
 }
 
-/* portrait / phones: table on top, controls in a bottom strip */
-@media (max-aspect-ratio: 1/1) {
+/* narrow phones: slimmer panel and spin cam */
+@media (max-width: 520px) {
   .stage {
-    grid-template-columns: 1fr;
-    grid-template-rows: 1fr auto auto;
-    grid-template-areas: 'canvas' 'power' 'ctrl';
-    padding-bottom: max(8px, env(safe-area-inset-bottom));
+    grid-template-columns: 1fr 88px;
+    gap: 6px;
+    padding: 6px;
   }
   .power {
-    height: 34px;
-    width: 100%;
-    background: linear-gradient(to right, #1b2a1f, #2a2a17 60%, #331a1a);
-    cursor: ew-resize;
+    width: 40px;
   }
-  .power .fill {
-    top: 0;
-    right: auto;
-    background: linear-gradient(to right, #43a047, #fdd835 60%, #e53935);
-  }
-  .power .lbl {
-    writing-mode: horizontal-tb;
-    transform: none;
-    inset: 0;
-  }
-  .ctrl {
-    flex-direction: row;
-    align-items: center;
-  }
-  #tipPicker {
+  .spincam {
     width: 96px;
-    height: 96px;
-    flex: none;
+    height: 112px;
   }
 }
 @media (max-width: 640px) {

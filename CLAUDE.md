@@ -20,6 +20,12 @@ Target: web first, then iOS via Capacitor. See README.md for features/roadmap.
 - `src/generator.ts` is pure: seeded layouts and difficulty modes, and every "makeable" claim is confirmed with
   `solveAim` + `simulate`. It returns the verified aim **and** stroke; keep them together or the shot won't work.
 - `src/physicsPresets.ts`: built-in plus user presets (pure list functions plus storage helpers).
+- Airborne balls (`state: 'airborne'`, `Ball.z` = height of the ball bottom, `vz`) come from elevated strikes via
+  `slateBounce`. The ball-ball quartic includes z terms. Pockets only capture grounded balls (and landings).
+  A ball whose bottom is above the rail top at a cushion is removed with an `offTable` event.
+- `src/tip.ts`: tip presets, snapping and clamping. An elevated cue (elevDeg > 0) forces tipY ≥ 0, enforced in `setShot`.
+- Pot lock (`st.potLock`): after the user picks a target and pocket, stroke changes re-solve the aim in `runSim` when
+  `keepPotLine` is on. Manual aim (`aimManually`) releases it.
 - `src/physics/orientation.ts` integrates ball orientation from the recorded angular velocity (`PathSegment.w*`)
   for rotating cue-ball marks. Spin-in-place balls also get segments.
 - `scenario.ts`: rack builders, `randomLayout` (with fixed/locked balls), JSON and URL-hash serialisation.

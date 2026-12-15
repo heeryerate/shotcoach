@@ -22,6 +22,14 @@ export function initSettingsTab(root: HTMLElement) {
       <label><input type="checkbox" id="setMarks" /> Rotating ball marks <small>dots / red half turn with the ball</small></label>
       <label><input type="checkbox" id="setArrows" /> Spin arrows <small>green top, orange back, blue side</small></label>
       <label><input type="checkbox" id="setTipDot" /> Tip dot on the cue ball</label>
+      <label><input type="checkbox" id="setRotObj" /> Rotate object balls <small>numbers and stripes roll with the ball</small></label>
+      <label><input type="checkbox" id="setSpinCam" /> Spin cam <small>magnified ball; tap a ball during playback to follow it</small></label>
+    </div>
+
+    <h3>Aiming</h3>
+    <div class="opts">
+      <label><input type="checkbox" id="setKeepLine" /> Keep pot line when changing tip / power / elevation
+        <small>with a target ball and pocket chosen, the aim is re-solved so the object ball still goes in; only the cue ball's path changes</small></label>
     </div>
 
     <h3>Playback</h3>
@@ -50,7 +58,7 @@ export function initSettingsTab(root: HTMLElement) {
       changed();
     }),
   );
-  const bool = (id: string, key: 'rotatingMarks' | 'spinArrows' | 'tipDot') =>
+  const bool = (id: string, key: 'rotatingMarks' | 'spinArrows' | 'tipDot' | 'rotateObjects' | 'spinCam' | 'keepPotLine') =>
     q<HTMLInputElement>(id).addEventListener('change', (e) => {
       s()[key] = (e.target as HTMLInputElement).checked;
       changed();
@@ -58,6 +66,9 @@ export function initSettingsTab(root: HTMLElement) {
   bool('#setMarks', 'rotatingMarks');
   bool('#setArrows', 'spinArrows');
   bool('#setTipDot', 'tipDot');
+  bool('#setRotObj', 'rotateObjects');
+  bool('#setSpinCam', 'spinCam');
+  bool('#setKeepLine', 'keepPotLine');
   q<HTMLSelectElement>('#setPlayback').addEventListener('change', (e) => {
     s().playback = parseFloat((e.target as HTMLSelectElement).value);
     changed();
@@ -70,6 +81,9 @@ export function initSettingsTab(root: HTMLElement) {
     q<HTMLInputElement>('#setMarks').checked = s().rotatingMarks;
     q<HTMLInputElement>('#setArrows').checked = s().spinArrows;
     q<HTMLInputElement>('#setTipDot').checked = s().tipDot;
+    q<HTMLInputElement>('#setRotObj').checked = s().rotateObjects;
+    q<HTMLInputElement>('#setSpinCam').checked = s().spinCam;
+    q<HTMLInputElement>('#setKeepLine').checked = s().keepPotLine;
     q<HTMLSelectElement>('#setPlayback').value = String(s().playback);
   }
   on((t) => {

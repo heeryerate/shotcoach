@@ -18,8 +18,5 @@ export function applyScenario(s: Scenario) {
   }
   C.setLayout(s.balls);
   C.setShot(s.shot);
-  const cue = st.balls.find((b) => b.id === 0);
-  const tgt = st.balls.find((b) => b.id === st.target);
-  if (cue && tgt) st.pocket = C.bestPocket(cue, tgt);
-  emit('tools');
+  emit('target');
 }

@@ -5,6 +5,7 @@ import { fromHash, fromJSON, type Scenario } from './scenario';
 import { DEFAULT_SETTINGS, emit, KEYS, loadJSON, st, type Settings } from './state';
 import { initHud } from './ui/hud';
 import { initMenu } from './ui/menu';
+import { initSpinCam } from './ui/spincam';
 import { applyScenario } from './ui/scenarioIO';
 import { initTopbar } from './ui/topbar';
 
@@ -32,13 +33,14 @@ if (st.settings.tableKey !== '9ft') C.setTable(st.settings.tableKey, false);
 const menu = initMenu();
 initTopbar(menu.open);
 initHud();
+initSpinCam();
 
 window.addEventListener('keydown', (e) => {
   const tag = (e.target as HTMLElement).tagName;
   if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
   const step = e.shiftKey ? 1 : e.altKey ? 0.01 : 0.1;
-  if (e.key === 'ArrowLeft') C.setShot({ aimDeg: st.shot.aimDeg + step });
-  else if (e.key === 'ArrowRight') C.setShot({ aimDeg: st.shot.aimDeg - step });
+  if (e.key === 'ArrowLeft') C.aimManually(st.shot.aimDeg + step);
+  else if (e.key === 'ArrowRight') C.aimManually(st.shot.aimDeg - step);
   else if (e.key === ' ') st.phase === 'setup' ? C.shoot() : C.backToSetup();
   else if (e.key === 'r' || e.key === 'R') C.backToSetup();
   else if (e.key === 'n' || e.key === 'N') C.next();

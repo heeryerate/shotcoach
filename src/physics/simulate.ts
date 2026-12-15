@@ -34,6 +34,9 @@ export interface PathSegment {
   awy: number;
   /** |dwz/dt| (wz decays linearly to zero) */
   wzDecel: number;
+  /** height of the ball bottom and vertical speed at t0 (airborne: z'' = -g) */
+  z0: number;
+  vz0: number;
 }
 
 export type SimEvent =
@@ -55,7 +58,9 @@ export type SimEvent =
       mu: number;
     }
   | { type: 'cushion'; t: number; ball: number; x: number; y: number }
-  | { type: 'pocket'; t: number; ball: number; pocket: PocketId; x: number; y: number };
+  | { type: 'pocket'; t: number; ball: number; pocket: PocketId; x: number; y: number }
+  /** a jumping ball cleared the rail */
+  | { type: 'offTable'; t: number; ball: number; x: number; y: number };
 
 export interface SimResult {
   duration: number;
@@ -84,16 +89,19 @@ function reach(b: Ball, P: PhysicsParams, t: number): number {
   return Math.hypot(b.vx, b.vy) * t + 0.5 * Math.hypot(ax, ay) * t * t;
 }
 
-/** |rel(t)|^2 - D^2 for rel(t) = C + B t + A t^2 */
-function quartic(Cx: number, Cy: number, Bx: number, By: number, Ax: number, Ay: number, D: number) {
+/** |rel(t)|^2 - D^2 for rel(t) = C + B t + A t^2 (z terms optional) */
+function quartic(Cx: number, Cy: number, Bx: number, By: number, Ax: number, Ay: number, D: number, Cz = 0, Bz = 0, Az = 0) {
   return [
-    Cx * Cx + Cy * Cy - D * D,
-    2 * (Bx * Cx + By * Cy),
-    Bx * Bx + By * By + 2 * (Ax * Cx + Ay * Cy),
-    2 * (Ax * Bx + Ay * By),
-    Ax * Ax + Ay * Ay,
+    Cx * Cx + Cy * Cy + Cz * Cz - D * D,
+    2 * (Bx * Cx + By * Cy + Bz * Cz),
+    Bx * Bx + By * By + Bz * Bz + 2 * (Ax * Cx + Ay * Cy + Az * Cz),
+    2 * (Ax * Bx + Ay * By + Az * Bz),
+    Ax * Ax + Ay * Ay + Az * Az,
   ];
 }
+
+/** Height above the slate a ball bottom must clear to fly over the rail. */
+const railTop = (P: PhysicsParams) => P.cushionHeight + 0.004;
 
 export function simulate(
   table: Table,
@@ -149,6 +157,7 @@ export function simulate(
         if (gap > reach(a, P, next.t) + reach(b, P, next.t) + 1e-9) continue;
         const aa = acc.get(a.id)!;
         const ab = acc.get(b.id)!;
+        const gz = (q: Ball) => (q.state === 'airborne' ? -0.5 * P.g : 0);
         const c = quartic(
           a.x - b.x,
           a.y - b.y,
@@ -157,6 +166,9 @@ export function simulate(
           0.5 * (aa[0] - ab[0]),
           0.5 * (aa[1] - ab[1]),
           2 * R,
+          a.z - b.z,
+          a.vz - b.vz,
+          gz(a) - gz(b),
         );
         const t = firstClosing(c, next.t);
         if (t !== null && t < next.t) next = { kind: 'ball', t, i, j };
@@ -200,7 +212,8 @@ export function simulate(
         next = { kind: 'cushion', t, i, nx: dx / l, ny: dy / l };
       }
 
-      // pockets
+      // pockets (a ball in the air flies over; landings are checked below)
+      if (b.state !== 'airborne')
       for (const p of table.pockets) {
         if (Math.hypot(b.x - p.center.x, b.y - p.center.y) - p.radius > rch + 1e-9) continue;
         const c = quartic(b.x - p.center.x, b.y - p.center.y, b.vx, b.vy, 0.5 * ax, 0.5 * ay, p.radius);
@@ -214,6 +227,7 @@ export function simulate(
 
     // advance everything, recording the path pieces
     const kz = (2.5 * P.muSpin * P.g) / P.R;
+    const flying = new Set(bs.filter((b) => b.state === 'airborne').map((b) => b.id));
     for (const b of bs) {
       if (!isMoving(b)) continue;
       if (dt > 0) {
@@ -244,7 +258,9 @@ export function simulate(
           wz0: b.wz,
           awx,
           awy,
-          wzDecel: kz,
+          wzDecel: b.state === 'airborne' ? 0 : kz,
+          z0: b.z,
+          vz0: b.vz,
         });
       }
       evolve(b, dt, P);
@@ -275,7 +291,11 @@ export function simulate(
         });
     } else if (next.kind === 'cushion') {
       const b = bs[next.i];
-      if (resolveCushion(b, next.nx, next.ny, P)) events.push({ type: 'cushion', t: time, ball: b.id, x: b.x, y: b.y });
+      if (b.state === 'airborne' && b.z > railTop(P)) {
+        b.vx = b.vy = b.vz = b.wx = b.wy = b.wz = 0;
+        b.state = 'pocketed';
+        events.push({ type: 'offTable', t: time, ball: b.id, x: b.x, y: b.y });
+      } else if (resolveCushion(b, next.nx, next.ny, P)) events.push({ type: 'cushion', t: time, ball: b.id, x: b.x, y: b.y });
     } else if (next.kind === 'pocket') {
       const b = bs[next.i];
       b.vx = b.vy = b.wx = b.wy = b.wz = 0;
@@ -285,20 +305,31 @@ export function simulate(
     } else {
       for (const b of bs) classify(b, P);
     }
+
+    // a ball that came down inside a pocket's capture circle drops
+    for (const b of bs) {
+      if (!flying.has(b.id) || b.state === 'airborne' || b.state === 'pocketed' || b.z > 0) continue;
+      const p = table.pockets.find((q) => Math.hypot(b.x - q.center.x, b.y - q.center.y) < q.radius);
+      if (!p) continue;
+      b.vx = b.vy = b.vz = b.wx = b.wy = b.wz = 0;
+      b.state = 'pocketed';
+      b.pocket = p.id;
+      events.push({ type: 'pocket', t: time, ball: b.id, pocket: p.id, x: b.x, y: b.y });
+    }
   }
 
   return { duration: time, paths, events, start, final: bs, strike: strikeInfo, truncated };
 }
 
-/** Position of a ball at time t, from the recorded path. */
-export function positionAt(res: SimResult, id: number, t: number): { x: number; y: number; pocketed: boolean } {
+/** Position of a ball at time t, from the recorded path (z = height of its bottom). */
+export function positionAt(res: SimResult, id: number, t: number): { x: number; y: number; z: number; pocketed: boolean } {
   const segs = res.paths.get(id) ?? [];
   const startBall = res.start.find((b) => b.id === id)!;
   const finalBall = res.final.find((b) => b.id === id)!;
-  const pocketEv = res.events.find((e) => e.type === 'pocket' && e.ball === id);
+  const pocketEv = res.events.find((e) => (e.type === 'pocket' || e.type === 'offTable') && e.ball === id);
   const pocketed = !!pocketEv && t >= pocketEv.t;
-  if (segs.length === 0) return { x: startBall.x, y: startBall.y, pocketed };
-  if (t <= segs[0].t0) return { x: startBall.x, y: startBall.y, pocketed };
+  if (segs.length === 0) return { x: startBall.x, y: startBall.y, z: 0, pocketed };
+  if (t <= segs[0].t0) return { x: startBall.x, y: startBall.y, z: 0, pocketed };
   let lo = 0;
   let hi = segs.length - 1;
   while (lo < hi) {
@@ -307,11 +338,12 @@ export function positionAt(res: SimResult, id: number, t: number): { x: number; 
     else hi = mid - 1;
   }
   const s = segs[lo];
-  if (t >= s.t1 && lo === segs.length - 1) return { x: finalBall.x, y: finalBall.y, pocketed };
+  if (t >= s.t1 && lo === segs.length - 1) return { x: finalBall.x, y: finalBall.y, z: 0, pocketed };
   const dt = Math.min(t, s.t1) - s.t0;
   return {
     x: s.x0 + s.vx0 * dt + 0.5 * s.ax * dt * dt,
     y: s.y0 + s.vy0 * dt + 0.5 * s.ay * dt * dt,
+    z: s.state === 'airborne' ? Math.max(0, s.z0 + s.vz0 * dt - 0.5 * 9.81 * dt * dt) : 0,
     pocketed,
   };
 }

@@ -1,7 +1,6 @@
 import { initCalibrationTab } from './tabs/calibration';
 import { initGeneratorTab } from './tabs/generator';
 import { initSettingsTab } from './tabs/settings';
-import { initToolsTab } from './tabs/tools';
 
 const $ = (id: string) => document.getElementById(id)!;
 
@@ -40,7 +39,7 @@ export function initMenu() {
   initGeneratorTab($('tabGenerator'), close);
   initCalibrationTab($('tabCalibration'));
   initSettingsTab($('tabSettings'));
-  initToolsTab($('tabTools'));
-  show(localStorage.getItem('shotcoach.tab') ?? 'generator');
+  const saved = localStorage.getItem('shotcoach.tab');
+  show(saved && saved !== 'tools' ? saved : 'generator');
   return { open, close, show };
 }
