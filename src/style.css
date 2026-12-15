@@ -422,3 +422,74 @@ button i + span {
 input[type='number'] {
   width: 90px;
 }
+
+/* ---- rules: status chip, preview foul, notice ---- */
+.rule-info {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  pointer-events: none;
+  z-index: 2;
+}
+.game-chip,
+.foul-badge {
+  background: rgba(13, 17, 23, 0.8);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 12px;
+}
+.foul-badge {
+  border-color: #c0392b;
+  color: #ffb4a8;
+}
+.game-chip[hidden],
+.foul-badge[hidden],
+.verdict[hidden] {
+  display: none;
+}
+.verdict {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 5;
+}
+.verdict-card {
+  background: #161b22;
+  border: 2px solid #c0392b;
+  border-radius: 12px;
+  padding: 14px 18px;
+  max-width: min(420px, 90%);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+}
+.verdict.win .verdict-card {
+  border-color: #2e7d32;
+}
+.verdict-card h2 {
+  margin: 0 0 8px;
+  font-size: 18px;
+}
+.verdict-card ul {
+  margin: 0 0 8px;
+  padding-left: 18px;
+}
+.verdict-card li small {
+  opacity: 0.6;
+  margin-left: 4px;
+}
+.verdict-card .reason {
+  margin: 0 0 12px;
+  opacity: 0.85;
+}
+.verdict-btns {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}

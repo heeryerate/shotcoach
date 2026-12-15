@@ -1,10 +1,13 @@
 /** Shot-by-shot history for undo / redo (pure). */
 import type { Shot } from './physics/collisions';
+import type { GameState } from './rules';
 import type { BallPlacement } from './scenario';
 
 export interface Snapshot {
   balls: BallPlacement[];
   shot: Shot;
+  /** rules game state (turn, groups, marked pocket); null when rules are off */
+  game?: GameState | null;
 }
 
 export interface History {
@@ -12,7 +15,11 @@ export interface History {
   index: number;
 }
 
-const copy = (s: Snapshot): Snapshot => ({ balls: s.balls.map((b) => ({ ...b })), shot: { ...s.shot } });
+const copy = (s: Snapshot): Snapshot => ({
+  balls: s.balls.map((b) => ({ ...b })),
+  shot: { ...s.shot },
+  game: s.game ? { ...s.game, groups: { ...s.game.groups } } : null,
+});
 
 export function newHistory(s: Snapshot): History {
   return { states: [copy(s)], index: 0 };
@@ -34,6 +41,11 @@ export function commit(h: History, s: Snapshot): void {
   h.states = h.states.slice(0, h.index + 1);
   h.states.push(copy(s));
   h.index = h.states.length - 1;
+}
+
+/** Replace the latest state (a shot's result amended by its penalty), keeping the undo point before it. */
+export function replaceTop(h: History, s: Snapshot): void {
+  h.states[h.index] = copy(s);
 }
 
 export const canUndo = (h: History) => h.index > 0;

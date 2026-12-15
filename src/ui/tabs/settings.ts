@@ -29,6 +29,21 @@ export function initSettingsTab(root: HTMLElement) {
       <label><input type="checkbox" id="setKeepLine" /> Keep pot line when changing tip / power / elevation</label>
     </div>
 
+    <h3>Rules (APA)</h3>
+    <div class="row"><select id="setRules" style="flex:1">
+      <option value="auto">Auto: 8-ball layouts → 8-ball, others → 9-ball</option>
+      <option value="8">8-ball</option>
+      <option value="9">9-ball (rotation)</option>
+      <option value="off">Off</option>
+    </select></div>
+    <div class="row"><select id="setPlayers" style="flex:1">
+      <option value="1">Solo practice</option>
+      <option value="2">Two players, alternating</option>
+    </select></div>
+    <div class="opts">
+      <label><input type="checkbox" id="setJumpFoul" /> Jumping over a ball is a foul</label>
+    </div>
+
     <h3>Playback</h3>
     <div class="row"><select id="setPlayback">
       <option value="1">1× real time</option>
@@ -64,6 +79,21 @@ export function initSettingsTab(root: HTMLElement) {
   bool('#setArrows', 'spinArrows');
   bool('#setRotObj', 'rotateObjects');
   bool('#setKeepLine', 'keepPotLine');
+  q<HTMLSelectElement>('#setRules').addEventListener('change', (e) => {
+    s().rules = (e.target as HTMLSelectElement).value as never;
+    changed();
+    C.restartGame();
+  });
+  q<HTMLSelectElement>('#setPlayers').addEventListener('change', (e) => {
+    s().players = Number((e.target as HTMLSelectElement).value) as 1 | 2;
+    changed();
+    C.restartGame();
+  });
+  q<HTMLInputElement>('#setJumpFoul').addEventListener('change', (e) => {
+    s().jumpFoul = (e.target as HTMLInputElement).checked;
+    changed();
+    C.requestSim();
+  });
   q<HTMLSelectElement>('#setPlayback').addEventListener('change', (e) => {
     s().playback = parseFloat((e.target as HTMLSelectElement).value);
     changed();
@@ -78,6 +108,9 @@ export function initSettingsTab(root: HTMLElement) {
     q<HTMLInputElement>('#setRotObj').checked = s().rotateObjects;
     q<HTMLInputElement>('#setKeepLine').checked = s().keepPotLine;
     q<HTMLSelectElement>('#setPlayback').value = String(s().playback);
+    q<HTMLSelectElement>('#setRules').value = s().rules;
+    q<HTMLSelectElement>('#setPlayers').value = String(s().players);
+    q<HTMLInputElement>('#setJumpFoul').checked = s().jumpFoul;
   }
   on((t) => {
     if (t === 'settings') sync();

@@ -7,6 +7,7 @@ import { initHud } from './ui/hud';
 import { initMenu } from './ui/menu';
 import { applyScenario } from './ui/scenarioIO';
 import { initTopbar } from './ui/topbar';
+import { initVerdict } from './ui/verdict';
 
 // ---- restore persisted preferences ----
 const savedSettings = loadJSON<Partial<Settings>>(KEYS.settings) ?? {};
@@ -14,6 +15,7 @@ st.settings = { ...DEFAULT_SETTINGS, ...savedSettings };
 if ((savedSettings.settingsVersion ?? 1) < DEFAULT_SETTINGS.settingsVersion) {
   // v2 turned the spin indicators on by default
   Object.assign(st.settings, { rotatingMarks: true, spinArrows: true, rotateObjects: true, settingsVersion: DEFAULT_SETTINGS.settingsVersion });
+  // v3 added the APA rules settings (defaults come from DEFAULT_SETTINGS)
 }
 for (const k of ['tipDot', 'spinCam'] as const) delete (st.settings as unknown as Record<string, unknown>)[k];
 const gen = loadJSON<{ set: GenSet; mode: GenMode; count?: BallCount }>(KEYS.gen);
@@ -39,6 +41,7 @@ if (st.settings.tableKey !== '9ft') C.setTable(st.settings.tableKey, false);
 const menu = initMenu();
 initTopbar(menu.open);
 initHud();
+initVerdict();
 
 window.addEventListener('keydown', (e) => {
   const tag = (e.target as HTMLElement).tagName;

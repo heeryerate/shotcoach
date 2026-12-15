@@ -1,0 +1,58 @@
+/** Rules UI: game status chip, aim-preview foul badge, and the illegal-shot notice. */
+import * as C from '../controller';
+import { on, st } from '../state';
+
+export function initVerdict() {
+  const chip = document.getElementById('gameChip')!;
+  const badge = document.getElementById('foulBadge')!;
+  const modal = document.getElementById('verdict')!;
+  const title = modal.querySelector('h2')!;
+  const list = modal.querySelector('ul')!;
+  const reason = modal.querySelector('.reason')!;
+  const cont = document.getElementById('vContinue') as HTMLButtonElement;
+  const reset = document.getElementById('vReset') as HTMLButtonElement;
+
+  cont.addEventListener('click', () => C.resolveVerdict('continue'));
+  reset.addEventListener('click', () => C.resolveVerdict('reset'));
+
+  const syncChip = () => {
+    const s = C.gameStatus();
+    chip.textContent = s;
+    chip.hidden = !s;
+  };
+  const syncBadge = () => {
+    const f = st.mode === 'aim' && st.phase === 'setup' && !st.verdict ? st.previewFoul : null;
+    badge.textContent = f ? `⚠ ${f}` : '';
+    badge.hidden = !f;
+  };
+  const syncModal = () => {
+    const v = st.verdict;
+    modal.hidden = !v;
+    if (!v) return;
+    const over = v.outcome === 'win' || v.outcome === 'loss';
+    const two = st.game?.players === 2;
+    title.textContent = v.illegalBreak
+      ? 'Illegal break'
+      : over
+        ? v.outcome === 'win'
+          ? two ? `P${v.next.over!.winner} wins` : 'You win'
+          : two ? `P${v.next.over!.winner} wins` : 'Game over: you lose'
+        : 'Illegal shot';
+    modal.classList.toggle('win', v.outcome === 'win');
+    list.innerHTML = v.fouls.map((f) => `<li>${f.text} <small>APA ${f.rule}</small></li>`).join('');
+    list.hidden = v.fouls.length === 0;
+    const extra = v.spot.length && !over ? ` Spotted: ${v.spot.join(', ')}.` : '';
+    reason.textContent = `${v.reason}${extra}`;
+    cont.textContent = v.illegalBreak ? 'Continue (rerack)' : over ? (st.layoutSet ? 'Continue (new rack)' : 'Continue') : 'Continue';
+    reset.textContent = 'Reset (undo shot)';
+  };
+
+  on((t) => {
+    if (t === 'game' || t === 'layout' || t === 'history') syncChip();
+    if (t === 'sim' || t === 'mode' || t === 'phase' || t === 'verdict') syncBadge();
+    if (t === 'verdict') syncModal();
+  });
+  syncChip();
+  syncBadge();
+  syncModal();
+}

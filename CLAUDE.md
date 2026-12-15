@@ -34,6 +34,10 @@ Target: web first, then iOS via Capacitor. See README.md for features/roadmap.
   `keepPotLine` is on. Manual aim (`aimManually`) releases it.
 - `src/physics/orientation.ts` integrates ball orientation from the recorded angular velocity (`PathSegment.w*`)
   for rotating cue-ball marks. Spin-in-place balls also get segments.
+- `src/rules.ts` is pure. It holds the APA 8-ball and 9-ball rules (`references/8-9-ball-Rules.pdf`).
+  `judgeShot(game, SimResult)` judges a shot from `res.start` and `res.events`, and returns a `Verdict`
+  (fouls, outcome, spot, next state). `GameState` is part of each history `Snapshot`.
+  `finishShot` judges the shot; a foul or game end sets `st.verdict`, and the user's choice goes to `resolveVerdict`.
 - `scenario.ts`: rack builders, `randomLayout` (with fixed/locked balls), JSON and URL-hash serialisation.
   The hash carries layout, shot and locks but not physics; a scenario without params keeps the active preset.
 

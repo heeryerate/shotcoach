@@ -17,6 +17,7 @@ import { cueObstruction } from './physics/cue';
 import { MID_SPEED } from './power';
 import { diffFromDefault } from './physicsPresets';
 import { emit, KEYS, saveJSON, st } from './state';
+import { judgeShot, legalFirst, newGame, ruleSetFor, spotBalls, statusLine, type Verdict } from './rules';
 
 const R = () => st.params.R;
 export const toBalls = (list: BallPlacement[]): Ball[] => list.map((b) => makeBall(b.id, b.x, b.y));
@@ -160,9 +161,86 @@ function runSim() {
   st.cueBlock = st.balls.some((b) => b.id === 0) ? cueObstruction(st.balls, 0, st.shot, st.params) : null;
   if (st.cueBlock?.blockedBy != null && !wasBlocked) toast(cueBlockedMsg(st.cueBlock.blockedBy, st.cueBlock.minElevDeg));
   st.prediction = st.balls.some((b) => b.id === 0) ? simulate(st.table, toBalls(st.balls), 0, st.shot, st.params) : null;
+  st.previewFoul = previewFoul();
   emit('sim');
   persist();
   requestDraw();
+}
+
+// ---------------- rules ----------------
+const judgeOpts = () => ({ jumpFoul: st.settings.jumpFoul, R: R() });
+const isBreakSet = (set: GenSet | null) => set === 'eightBreak' || set === 'nineBreak';
+const live = () => (st.game && !st.game.over ? st.game : null);
+
+/** What the predicted shot would break, for the aim preview. */
+function previewFoul(): string | null {
+  const g = live();
+  if (!g || !st.prediction) return null;
+  const v = judgeShot(g, st.prediction, judgeOpts());
+  if (v.illegalBreak) return v.reason.replace(/ Rerack.*$/, '');
+  if (v.outcome === 'loss') return `Loses: ${v.reason}`;
+  return v.fouls[0] ? `Foul: ${v.fouls[0].text}` : null;
+}
+
+/** A new game for the current layout (or none when rules are off). */
+function startGame(breakShot: boolean) {
+  const rules = ruleSetFor(st.layoutSet, st.settings.rules, st.balls);
+  st.game = rules ? newGame(rules, st.settings.players, breakShot) : null;
+  st.verdict = null;
+  emit('game');
+}
+
+/** Rules / players setting changed: start the game over on the current table. */
+export function restartGame() {
+  startGame(isBreakSet(st.layoutSet) && !H.canUndo(hist));
+  H.touch(hist, snapshot());
+  requestSim();
+}
+
+export const gameStatus = () => (st.game ? statusLine(st.game, st.balls) : '');
+
+/** The notice after an illegal shot / game end: keep the result, or take the shot back. */
+export function resolveVerdict(choice: 'continue' | 'reset') {
+  const v = st.verdict;
+  if (!v) return;
+  st.verdict = null;
+  emit('verdict');
+  if (choice === 'reset') return undo();
+  if (v.illegalBreak) {
+    const scratch = v.reason.includes('scratch');
+    if (isBreakSet(st.layoutSet)) runGenerator({ set: st.layoutSet! });
+    else resetToStart();
+    if (scratch && st.game && st.game.players === 2) st.game = { ...st.game, turn: st.game.turn === 1 ? 2 : 1 };
+    toast(scratch && st.settings.players === 2 ? 'Rerack: the other player breaks' : 'Rerack: break again');
+    emit('game');
+    return;
+  }
+  if (v.outcome === 'win' || v.outcome === 'loss') {
+    if (st.layoutSet) return runGenerator({ set: st.layoutSet });
+    st.game = v.next;
+    H.replaceTop(hist, snapshot());
+    emit('game');
+    return;
+  }
+  // foul: spot balls, ball in hand for the incoming player
+  st.balls = spotBalls(st.balls, v.spot, st.table, R());
+  if (v.ballInHand) {
+    let cue = st.balls.find((b) => b.id === 0);
+    if (!cue) {
+      cue = { id: 0, ...headSpot(st.table) };
+      st.balls.push(cue);
+      settle(cue);
+    }
+    st.selected = 0;
+    setMode('edit');
+    toast(`Ball in hand${v.next.players === 2 ? ` for P${v.next.turn}` : ''}: drag the cue ball, then Aim`);
+  }
+  st.game = v.next;
+  H.replaceTop(hist, snapshot());
+  emit('layout');
+  emit('game');
+  emit('history');
+  requestSim();
 }
 
 // ---------------- shot ----------------
@@ -252,6 +330,10 @@ export function choosePocket(pid: PocketId) {
   if (!opt || st.target == null) return;
   st.pocket = pid;
   st.potLock = { target: st.target, pocket: pid };
+  if (st.game?.rules === '8' && st.target === 8) {
+    st.game = { ...st.game, marked: pid };
+    emit('game');
+  }
   st.potOptions = null;
   if (opt.scratch) toast('Pots it, but the cue ball scratches');
   emit('target');
@@ -292,6 +374,12 @@ export function shoot() {
   if (st.phase === 'animating') return finishShot(); // second press: skip to the end
   if (!st.prediction) runSim();
   if (!st.prediction) return;
+  if (st.verdict) return;
+  const g = live();
+  if (g && g.rules === '8' && !g.breakShot && !g.marked && legalFirst(g, st.balls).label === 'the 8') {
+    toast('Mark a pocket for the 8: double-tap the 8, then pick a pocket');
+    return;
+  }
   const blk = st.cueBlock;
   if (blk?.blockedBy != null) {
     toast(cueBlockedMsg(blk.blockedBy, blk.minElevDeg));
@@ -344,6 +432,17 @@ function finishShot() {
     balls.push(locked.has(f.id) ? { id: f.id, x: f.x, y: f.y, locked: true } : { id: f.id, x: f.x, y: f.y });
   }
   st.balls = balls;
+  const g = live();
+  const v: Verdict | null = g ? judgeShot(g, p, judgeOpts()) : null;
+  const clean = v && !v.illegalBreak && v.fouls.length === 0 && (v.outcome === 'continue' || v.outcome === 'turnOver');
+  if (v && clean) {
+    // legal shot: balls off the table go back on the foot spot, the game moves on
+    if (v.spot.length) {
+      st.balls = spotBalls(st.balls, v.spot, st.table, R());
+      toast(`Off the table: ${v.spot.join(', ')} spotted`);
+    }
+    st.game = v.next;
+  }
   if (scratch) {
     const cue: BallPlacement = { id: 0, ...headSpot(st.table) };
     st.balls.push(cue);
@@ -362,9 +461,16 @@ function finishShot() {
   emit('layout');
   emit('target');
   emit('history');
-  if (scratch) {
+  emit('game');
+  if (v && !clean) {
+    st.verdict = v; // the notice decides: Continue (apply the penalty) or Reset (undo the shot)
+    emit('verdict');
+  } else if (scratch) {
     setMode('edit');
     toast('Scratch: ball in hand');
+  } else if (v && st.game) {
+    const turnMsg = st.game.players === 2 && v.outcome === 'turnOver' ? ` P${st.game.turn} to shoot.` : '';
+    if (turnMsg || v.next.groups[1] !== g!.groups[1]) toast(`${gameStatus()}.${turnMsg}`);
   }
   requestSim();
 }
@@ -382,7 +488,7 @@ export function backToSetup() {
 
 // ---------------- undo / redo ----------------
 const hist: H.History = H.newHistory({ balls: [], shot: { ...DEFAULT_SHOT } });
-const snapshot = (): H.Snapshot => ({ balls: st.balls, shot: st.shot });
+const snapshot = (): H.Snapshot => ({ balls: st.balls, shot: st.shot, game: st.game });
 export const canUndo = () => st.phase === 'animating' || H.canUndo(hist);
 export const canReset = canUndo;
 export const canRedo = () => st.phase === 'setup' && H.canRedo(hist);
@@ -390,6 +496,10 @@ export const canRedo = () => st.phase === 'setup' && H.canRedo(hist);
 function restore(s: H.Snapshot) {
   st.balls = s.balls;
   st.shot = s.shot;
+  st.game = s.game ?? null;
+  st.verdict = null;
+  emit('game');
+  emit('verdict');
   st.selected = null;
   st.target = null;
   st.potOptions = null;
@@ -426,8 +536,10 @@ export function redo() {
 }
 
 // ---------------- layout ----------------
-export function setLayout(balls: BallPlacement[]) {
+export function setLayout(balls: BallPlacement[], set: GenSet | null = null) {
   st.balls = balls.map((b) => ({ ...b }));
+  st.layoutSet = set;
+  startGame(isBreakSet(set));
   st.selected = null;
   st.potOptions = null;
   st.potLock = null;
@@ -517,7 +629,7 @@ export function runGenerator(opts: { set?: GenSet; mode?: GenMode; seed?: number
   saveJSON(KEYS.gen, { set: st.gen.set, mode: st.gen.mode, count: st.gen.count });
   st.target = g.target ?? null;
   if (g.pocket) st.pocket = g.pocket;
-  setLayout(g.balls);
+  setLayout(g.balls, st.gen.set);
   const isBreak = st.gen.set === 'eightBreak' || st.gen.set === 'nineBreak';
   const patch: Partial<Shot> = { aimDeg: g.aimDeg ?? st.shot.aimDeg };
   if (isBreak) Object.assign(patch, { speed: g.speed ?? 8, tipX: 0, tipY: 0, elevDeg: 0 });

@@ -44,6 +44,21 @@
       <div class="canvas-wrap">
         <canvas id="table"></canvas>
         <div id="toast" class="toast"></div>
+        <div class="rule-info">
+          <div id="gameChip" class="game-chip" hidden></div>
+          <div id="foulBadge" class="foul-badge" hidden></div>
+        </div>
+        <div id="verdict" class="verdict" hidden>
+          <div class="verdict-card" role="dialog" aria-modal="true">
+            <h2></h2>
+            <ul></ul>
+            <p class="reason"></p>
+            <div class="verdict-btns">
+              <button id="vContinue" class="primary">Continue</button>
+              <button id="vReset">Reset (undo shot)</button>
+            </div>
+          </div>
+        </div>
       </div>
       <aside class="panel">
         <canvas id="tipPicker" title="Cue tip: tap a dot to snap, drag for any point, double-tap to centre"></canvas>

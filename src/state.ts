@@ -9,6 +9,7 @@ import type { OrientationTrack } from './physics/orientation';
 import type { PotOption } from './physics/analysis';
 import type { CueBlock } from './physics/cue';
 import type { PhysicsPreset } from './physicsPresets';
+import type { GameState, Verdict } from './rules';
 
 export interface Settings {
   tableKey: string;
@@ -21,6 +22,12 @@ export interface Settings {
   rotateObjects: boolean;
   /** with a target and pocket chosen, re-aim so tip/power/elevation changes keep the pot */
   keepPotLine: boolean;
+  /** APA rules: auto picks 8-ball for 8-ball layouts, rotation (9-ball) otherwise */
+  rules: 'auto' | '8' | '9' | 'off';
+  /** 1 = solo practice, 2 = two players alternating */
+  players: 1 | 2;
+  /** APA 9e: jumping the cue ball over a ball is a foul */
+  jumpFoul: boolean;
   /** bumped when defaults change in a way saved settings should pick up */
   settingsVersion: number;
 }
@@ -34,7 +41,10 @@ export const DEFAULT_SETTINGS: Settings = {
   playback: 1,
   rotateObjects: true,
   keepPotLine: true,
-  settingsVersion: 2,
+  rules: 'auto',
+  players: 1,
+  jumpFoul: false,
+  settingsVersion: 3,
 };
 
 export interface State {
@@ -63,6 +73,14 @@ export interface State {
   animT: number;
   settings: Settings;
   gen: { set: GenSet; mode: GenMode; seed: number; note: string; count: BallCount };
+  /** generator set the current layout came from (null: loaded / hand-made) */
+  layoutSet: GenSet | null;
+  /** rules game in progress (null: rules off) */
+  game: GameState | null;
+  /** judgement of the shot just played, waiting for Continue / Reset */
+  verdict: Verdict | null;
+  /** first foul the predicted shot would commit (aim preview) */
+  previewFoul: string | null;
 }
 
 export const st: State = {
@@ -85,10 +103,14 @@ export const st: State = {
   animT: 0,
   settings: { ...DEFAULT_SETTINGS },
   gen: { set: 'three', mode: 'all', seed: 1, note: '', count: 'random' },
+  layoutSet: null,
+  game: null,
+  verdict: null,
+  previewFoul: null,
 };
 
 /** What changed; UI modules re-render the parts they care about. */
-export type Topic = 'shot' | 'layout' | 'params' | 'settings' | 'sim' | 'phase' | 'mode' | 'gen' | 'presets' | 'target' | 'history';
+export type Topic = 'shot' | 'layout' | 'params' | 'settings' | 'sim' | 'phase' | 'mode' | 'gen' | 'presets' | 'target' | 'history' | 'game' | 'verdict';
 type Listener = (t: Topic) => void;
 const listeners = new Set<Listener>();
 export function on(fn: Listener) {

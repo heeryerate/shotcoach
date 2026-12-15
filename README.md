@@ -35,7 +35,7 @@ All constants live in `params.ts` and are editable in the app
 (Physics panel) — real tables differ mainly in cloth speed, ball cleanliness
 (throw) and cushions, so calibration matters more than model choice.
 
-## App (v0.5)
+## App (v0.6)
 
 **Main screen**: the table plus a right-hand panel:
 - **Tip**: tap one of the 25 presets (centre plus 3 rings × 8 directions) or drag to any point. Double-tap to centre.
@@ -50,6 +50,21 @@ Top bar: Aim · Move · Shoot · Reset · Undo · Redo · Next · Export · ☰.
 or press Shoot during the animation to skip to the end. **Undo / Redo** step through any number of shots. **Reset**
 goes back to the layout as it was dealt, and Redo can still step forward from there. After each shot the stroke resets:
 centre tip, level cue, middle power. A scratch gives ball in hand: the cue ball goes on the head spot in Move mode.
+
+**Rules (APA/CPA 8-ball & 9-ball, `references/8-9-ball-Rules.pdf`)**: every shot is judged. 8-ball layouts use
+8-ball rules; 9-ball, 2-ball and 3-ball layouts use rotation (hit the lowest ball first). A chip at the bottom left shows
+the game state (open table / your group / on the 8 / on the 3), and in Aim mode a red badge warns when the predicted
+shot would foul. After a foul, an illegal break or the end of a game, a notice lists what happened with the rule
+numbers. **Continue** applies the penalty (ball in hand in Move mode, a fouled 9 spotted, rerack, new rack);
+**Reset** undoes the shot. The rules checked:
+- scratch or cue ball off the table; cue ball hits nothing; wrong ball first; no rail after contact;
+- optionally, jumping over a ball;
+- breaks: head ball first, four balls to a rail or a pot, no rail first;
+- 8-ball: open table and groups, and the 8 into the marked pocket (double-tap the 8, then pick the pocket);
+  early, wrong-pocket, fouled or off-table 8 loses;
+- balls off the table are spotted on the foot spot.
+
+Settings: Rules (Auto / 8-ball / 9-ball / Off), Players (Solo practice / Two players alternating), jump foul.
 
 **Cue stick check**: if the stick would hit a ball behind the cue ball, the cue turns red and the shot is refused, with
 a hint such as "raise elevation to ≥ 24°".
