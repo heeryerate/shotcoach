@@ -19,6 +19,37 @@ export function download(blob: Blob, filename: string) {
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
+// ---- system share sheet (Web Share API level 2) ----
+export const shareSupported = () => typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+
+export type ShareResult = 'shared' | 'cancelled' | 'unsupported' | 'needsTap';
+
+/** Can this browser share these files through the OS share sheet? */
+export function canShareFiles(files: File[]): boolean {
+  try {
+    return shareSupported() && !!navigator.canShare?.({ files });
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Open the share sheet with a file. 'needsTap': the browser wants a fresh tap
+ * (the one that started a long export has expired); call again from a new tap.
+ */
+export async function shareFiles(files: File[], title: string): Promise<ShareResult> {
+  if (!canShareFiles(files)) return 'unsupported';
+  try {
+    await navigator.share({ files, title });
+    return 'shared';
+  } catch (err) {
+    const name = (err as Error).name;
+    if (name === 'AbortError') return 'cancelled';
+    if (name === 'NotAllowedError') return 'needsTap';
+    throw err;
+  }
+}
+
 export function stamp() {
   const d = new Date();
   const p = (n: number) => String(n).padStart(2, '0');

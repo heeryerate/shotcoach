@@ -1,5 +1,5 @@
 import * as C from '../controller';
-import { download, exportGIF, exportPNG, stamp } from '../export';
+import { download, exportGIF, exportPNG, shareFiles, shareSupported, stamp, type ShareResult } from '../export';
 import { fromJSON, toHash, toJSON } from '../scenario';
 import { on, st } from '../state';
 import { applyScenario } from './scenarioIO';
@@ -97,37 +97,95 @@ function initExport() {
     fileInput.value = '';
   });
 
+  // ---- what each export produces ----
+  const R = () => st.params.R;
+  const makePNG = () => exportPNG(st.table, st.balls, R(), st.prediction, st.shot, C.caption(), C.look);
+  const makeGIF = async () => {
+    const blob = await exportGIF(st.table, st.balls, R(), st.prediction!, st.shot, C.caption(), C.look, (f) =>
+      C.toast(`Encoding GIF… ${Math.round(f * 100)}%`),
+    );
+    C.toast(`GIF ready (${(blob.size / 1024).toFixed(0)} KB)`);
+    return blob;
+  };
+  const makeJSON = () => new Blob([toJSON(C.scenario())], { type: 'application/json' });
+  const linkURL = () => `${location.origin}${location.pathname}#${toHash(C.scenario())}`;
+
+  // ---- sharing through the OS share sheet ----
+  $('exportMenu').querySelector<HTMLElement>('.share-items')!.hidden = !shareSupported();
+  const ready = $<HTMLButtonElement>('shareReady');
+  let readyTimer = 0;
+  let pending: File[] | null = null;
+  const hideReady = () => {
+    ready.hidden = true;
+    pending = null;
+    clearTimeout(readyTimer);
+  };
+  ready.addEventListener('click', async () => {
+    const files = pending;
+    hideReady();
+    if (files) await finish(await shareFiles(files, 'ShotCoach'), files);
+  });
+  /** after a share attempt: offer a fresh tap if the first one expired, or fall back to a download */
+  async function finish(r: ShareResult, files: File[]) {
+    if (r === 'needsTap') {
+      pending = files;
+      const n = files[0].name;
+      ready.textContent = `Share ${n.endsWith('.gif') ? 'GIF' : n.endsWith('.png') ? 'image' : 'scenario'} ▸`;
+      ready.hidden = false;
+      clearTimeout(readyTimer);
+      readyTimer = window.setTimeout(hideReady, 15000);
+    } else if (r === 'unsupported') {
+      download(files[0], files[0].name);
+      C.toast("Sharing this file isn't supported here: downloaded instead");
+    }
+  }
+  async function shareBlob(blob: Blob, name: string, alt?: File) {
+    const file = new File([blob], name, { type: blob.type });
+    let r = await shareFiles([file], 'ShotCoach');
+    // Chrome won't share application/json: retry the same content as text/plain
+    if (r === 'unsupported' && alt) r = await shareFiles([alt], 'ShotCoach');
+    await finish(r, [file]);
+  }
+
   menu.addEventListener('click', async (e) => {
     const kind = (e.target as HTMLElement).closest('button')?.dataset.x;
     if (!kind) return;
     menu.hidden = true;
-    const R = st.params.R;
-    if (kind === 'png') {
-      const blob = await exportPNG(st.table, st.balls, R, st.prediction, st.shot, C.caption(), C.look);
-      download(blob, `shotcoach-${stamp()}.png`);
-    } else if (kind === 'gif') {
-      if (!st.prediction) return;
-      try {
-        const blob = await exportGIF(st.table, st.balls, R, st.prediction, st.shot, C.caption(), C.look, (f) =>
-          C.toast(`Encoding GIF… ${Math.round(f * 100)}%`),
-        );
-        download(blob, `shotcoach-${stamp()}.gif`);
-        C.toast(`GIF ready (${(blob.size / 1024).toFixed(0)} KB)`);
-      } catch (err) {
-        C.toast(`GIF failed: ${(err as Error).message}`);
+    hideReady();
+    try {
+      if (kind === 'png') download(await makePNG(), `shotcoach-${stamp()}.png`);
+      else if (kind === 'gif') {
+        if (!st.prediction) return;
+        download(await makeGIF(), `shotcoach-${stamp()}.gif`);
+      } else if (kind === 'json') download(makeJSON(), `shotcoach-${stamp()}.json`);
+      else if (kind === 'load') fileInput.click();
+      else if (kind === 'link') {
+        const url = linkURL();
+        try {
+          await navigator.clipboard.writeText(url);
+          C.toast('Link copied — it reproduces this exact layout and shot.');
+        } catch {
+          prompt('Copy this link', url);
+        }
+      } else if (kind === 'share-png') await shareBlob(await makePNG(), `shotcoach-${stamp()}.png`);
+      else if (kind === 'share-gif') {
+        if (!st.prediction) return;
+        await shareBlob(await makeGIF(), `shotcoach-${stamp()}.gif`);
+      } else if (kind === 'share-json') {
+        const blob = makeJSON();
+        const name = `shotcoach-${stamp()}.json`;
+        // Chrome checks the extension too: the plain-text copy is .txt (Load scenario reads it)
+        await shareBlob(blob, name, new File([blob], name.replace(/\.json$/, '.txt'), { type: 'text/plain' }));
+      } else if (kind === 'share-link') {
+        try {
+          await navigator.share({ title: 'ShotCoach', text: 'ShotCoach shot', url: linkURL() });
+        } catch (err) {
+          if ((err as Error).name !== 'AbortError') C.toast(`Could not share: ${(err as Error).message}`);
+        }
       }
-    } else if (kind === 'json') {
-      download(new Blob([toJSON(C.scenario())], { type: 'application/json' }), `shotcoach-${stamp()}.json`);
-    } else if (kind === 'load') {
-      fileInput.click();
-    } else if (kind === 'link') {
-      const url = `${location.origin}${location.pathname}#${toHash(C.scenario())}`;
-      try {
-        await navigator.clipboard.writeText(url);
-        C.toast('Link copied — it reproduces this exact layout and shot.');
-      } catch {
-        prompt('Copy this link', url);
-      }
+    } catch (err) {
+      C.toast(`Export failed: ${(err as Error).message}`);
     }
   });
+
 }

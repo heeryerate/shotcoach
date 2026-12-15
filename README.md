@@ -35,7 +35,7 @@ All constants live in `params.ts` and are editable in the app
 (Physics panel) — real tables differ mainly in cloth speed, ball cleanliness
 (throw) and cushions, so calibration matters more than model choice.
 
-## App (v0.9)
+## App (v0.10)
 
 **Main screen**: the table plus a right-hand panel:
 - **Tip**: tap one of the 25 presets (centre plus 3 rings × 8 directions) or drag to any point. Double-tap to centre.
@@ -125,6 +125,10 @@ a hint such as "raise elevation to ≥ 24°".
   marks, spin arrows, rotating object balls), keep pot line, diamond grid, playback speed.
 
 **Export**: PNG, GIF (with rotating ball marks), JSON scenario, share link (layout + shot + locks; physics stays local).
+**Share…** (shown where the browser supports the Web Share API: iOS/Android, macOS Safari/Chrome, Windows Chrome/Edge)
+opens the system share sheet with the image, the GIF, the scenario, or the link.
+- The scenario goes as a `.txt` copy where `.json` can't be shared, and Load scenario reads both.
+- If a long GIF encode outlasts the tap, a "Share GIF ▸" button appears to finish it.
 
 Keyboard: ←/→ aim (Shift ×10, Alt ÷10), Space shoot (again = skip), R reset, Ctrl/⌘+Z undo, Shift+Ctrl/⌘+Z or Ctrl+Y redo, N next, A aim, M move, L lock, Del remove.
 
@@ -136,5 +140,5 @@ Keyboard: ←/→ aim (Shift ×10, Alt ÷10), Space shoot (again = skip), R rese
    behind a small backend.
 2. Guided calibration: shoot reference shots on your table and fit μr, ball-ball
    friction and cushion parameters into a preset.
-3. iOS: wrap with Capacitor; native share sheet for PNG/GIF; camera input for (1).
+3. iOS: wrap with Capacitor; camera input for (1). (The web app already uses the native share sheet.)
 4. Drill library + scoring, shot history.

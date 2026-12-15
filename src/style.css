@@ -149,6 +149,29 @@ button i + span {
 .dd-menu button:hover {
   background: #2a313c;
 }
+.dd-menu .share-items {
+  display: flex;
+  flex-direction: column;
+}
+.dd-menu .share-items[hidden] {
+  display: none;
+}
+.dd-menu hr {
+  width: 100%;
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 4px 0;
+}
+.share-ready {
+  position: absolute;
+  left: 50%;
+  top: 44px;
+  transform: translateX(-50%);
+  z-index: 3;
+}
+.share-ready[hidden] {
+  display: none;
+}
 
 /* ---------- stage: table | right panel ---------- */
 .stage {
