@@ -131,8 +131,9 @@ a hint such as "raise elevation to ≥ 24°".
   - The scenario and link replay it.
 - Before any shot has been played, it captures the current set-up and its predicted shot.
 - Images and GIFs carry a strip with the stroke: tip, elevation and power.
-- Both are 1290 px wide, the width of the largest iPhone screen. The GIF runs at 15 fps and stores only the pixels
-  that change between frames, which keeps it small.
+- The PNG is 1290 px wide, the width of the largest iPhone screen.
+- The GIF is 720 px wide, at 15 fps, and stores only the pixels that change between frames. Larger GIFs arrive in WeChat
+  as files instead of playing.
 **Share** (shown where the browser supports the Web Share API: iOS/Android, macOS Safari/Chrome, Windows Chrome/Edge)
 opens the system share sheet with one file: the image, the GIF or the scenario.
 - The scenario goes as a `.txt` copy where `.json` can't be shared, and Load scenario reads both.

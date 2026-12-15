@@ -59,6 +59,8 @@ export function stamp() {
 
 /** Export width in px: the widest iPhone screen (Pro Max, 1290 px), so images fill a phone at full sharpness. */
 export const EXPORT_WIDTH = 1290;
+/** GIF width: WeChat sends GIFs as plain files past some size (1290 px did, 480 px played); 720 px is the trial. */
+export const GIF_WIDTH = 720;
 
 /** Height of the strip under the table that shows the caption and the stroke (tip, elevation, power). */
 const stripH = (width: number) => Math.round(width * 0.075);
@@ -200,7 +202,7 @@ export async function exportGIF(
   onProgress: (f: number) => void,
   opts: { width?: number; fps?: number; maxSeconds?: number } = {},
 ): Promise<Blob> {
-  const width = opts.width ?? EXPORT_WIDTH;
+  const width = opts.width ?? GIF_WIDTH;
   const fps = opts.fps ?? 15;
   const maxSeconds = opts.maxSeconds ?? 6;
   const { v, ctx, height, tableH } = frameSetup(table, width, true);
