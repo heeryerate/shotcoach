@@ -64,7 +64,7 @@ export function initTopbar(openMenu: () => void) {
     $('removeBtn').classList.toggle('dim', !sel);
     $('lockBtn').classList.toggle('dim', !sel);
     $('lockBtn').querySelector('span')!.textContent = sel?.locked ? 'Unlock' : 'Lock';
-    $('lockBtn').querySelector('i')!.textContent = sel?.locked ? '🔓' : '🔒';
+    $('lockBtn').classList.toggle('unlocked', !!sel?.locked); // shows the open-lock icon
   };
   on((t) => {
     if (t === 'mode' || t === 'layout' || t === 'target') sync();

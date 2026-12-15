@@ -35,7 +35,7 @@ All constants live in `params.ts` and are editable in the app
 (Physics panel) — real tables differ mainly in cloth speed, ball cleanliness
 (throw) and cushions, so calibration matters more than model choice.
 
-## App (v0.10)
+## App (v0.11)
 
 **Main screen**: the table plus a right-hand panel:
 - **Tip**: tap one of the 25 presets (centre plus 3 rings × 8 directions) or drag to any point. Double-tap to centre.
@@ -44,7 +44,13 @@ All constants live in `params.ts` and are editable in the app
 - **Power** bar.
 - **Fine-aim** jog strip.
 
-Top bar: Aim · Move · Add · Remove · Lock · Shoot · Reset · Undo · Redo · Next · Export · ☰.
+Top bar: Aim · Move · Add · Remove · Lock | Reset · Undo · Redo | Next · **Shoot** · Export · ☰.
+
+Look: dark glass cards with one gold accent.
+- The stroke card (Tip · Elev · Power · Fine aim) shows a live value on each section.
+- Tip and elevation are 2.5D: a shaded cue ball, a tapered cue over the felt, and a dial.
+- Power is an LED capsule with a gold thumb.
+- Motion is subtle, and switched off when the system asks for reduced motion.
 
 **Playing on**: after a shot the balls stay where they stopped and the next shot is played from there. Tap the table
 or press Shoot during the animation to skip to the end. **Undo / Redo** step through any number of shots. **Reset**

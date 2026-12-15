@@ -2,7 +2,7 @@ import { GIFEncoder, applyPalette, quantize } from 'gifenc';
 import type { Shot } from './physics/collisions';
 import type { SimResult } from './physics/simulate';
 import type { Table } from './physics/table';
-import { drawScene, View, type Overlay } from './render';
+import { APP_BG, drawElevation, drawScene, drawTipPicker, View, type Overlay } from './render';
 import { speedLabel, toFrac } from './power';
 
 /** Per-frame decorations (cue style, orientation, spin, grid). t = null for the set-up frame. */
@@ -65,6 +65,15 @@ export const GIF_WIDTH = 720;
 /** Height of the strip under the table that shows the caption and the stroke (tip, elevation, power). */
 const stripH = (width: number) => Math.round(width * 0.075);
 
+/** The page background behind whatever was drawn (the table canvas itself is transparent around the table). */
+function paintBehind(ctx: CanvasRenderingContext2D, w: number, h: number) {
+  ctx.save();
+  ctx.globalCompositeOperation = 'destination-over';
+  ctx.fillStyle = APP_BG;
+  ctx.fillRect(0, 0, w, h);
+  ctx.restore();
+}
+
 /** Canvas and view for an export: the table on top, the stroke strip below. */
 function frameSetup(table: Table, width: number, readBack = false) {
   const tableH = Math.round(width * ((table.W + 0.26) / (table.L + 0.26)));
@@ -80,90 +89,104 @@ function frameSetup(table: Table, width: number, readBack = false) {
 
 /** The stroke the shot was played with, drawn in the strip under the table. */
 export function drawStrokeStrip(ctx: CanvasRenderingContext2D, y0: number, w: number, h: number, shot: Shot, caption: string) {
-  ctx.fillStyle = '#0d1117';
+  ctx.fillStyle = APP_BG;
   ctx.fillRect(0, y0, w, h);
+  ctx.fillStyle = 'rgba(255,255,255,0.07)';
+  ctx.fillRect(0, y0, w, Math.max(1, h / 60));
   const cy = y0 + h / 2;
   const u = h / 10; // unit
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'left';
 
-  // power bar (right)
+  // power (right): glass capsule with LED segments and a gold thumb
   const barW = w * 0.2;
-  const barH = u * 2.4;
+  const barH = u * 2.6;
   const bx = w - barW - u * 3;
-  const by = cy - barH / 2 - u * 1.4;
+  const by = cy - barH / 2 - u * 1.5;
   const f = toFrac(shot.speed);
+  ctx.save();
+  ctx.fillStyle = '#0c1117';
+  ctx.beginPath();
+  ctx.roundRect(bx, by, barW, barH, barH / 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+  ctx.lineWidth = Math.max(1, u * 0.15);
+  ctx.stroke();
+  const pad = u * 0.45;
   const g = ctx.createLinearGradient(bx, 0, bx + barW, 0);
-  g.addColorStop(0, '#3fa34d');
-  g.addColorStop(0.55, '#e3c13b');
-  g.addColorStop(1, '#d9453a');
-  ctx.fillStyle = '#21262d';
-  ctx.fillRect(bx, by, barW, barH);
+  g.addColorStop(0, '#22c55e');
+  g.addColorStop(0.35, '#a3e635');
+  g.addColorStop(0.6, '#facc15');
+  g.addColorStop(0.8, '#f97316');
+  g.addColorStop(1, '#ef4444');
   ctx.fillStyle = g;
-  ctx.fillRect(bx, by, barW * f, barH);
-  ctx.fillStyle = '#c9d1d9';
-  ctx.font = `600 ${u * 2.6}px system-ui, sans-serif`;
-  ctx.fillText(`${shot.speed.toFixed(1)} m/s · ${speedLabel(shot.speed)}`, bx, cy + u * 2.2);
-
-  // elevation (left of the power bar): cue on a ball, with the angle
-  const ex = bx - u * 9;
-  const ey = cy + u * 2.6;
-  const br = u * 1.4;
-  const L = u * 5.5;
-  ctx.strokeStyle = '#3a4350';
-  ctx.lineWidth = Math.max(1, u * 0.25);
+  const seg = u * 0.9;
+  const gap = u * 0.3;
+  const fillTo = bx + pad + (barW - 2 * pad) * f;
+  for (let x = bx + pad; x < fillTo - 0.5; x += seg + gap) {
+    ctx.beginPath();
+    ctx.roundRect(x, by + pad, Math.min(seg, fillTo - x), barH - 2 * pad, u * 0.25);
+    ctx.fill();
+  }
+  const gloss = ctx.createLinearGradient(0, by, 0, by + barH);
+  gloss.addColorStop(0, 'rgba(255,255,255,0.22)');
+  gloss.addColorStop(0.5, 'rgba(255,255,255,0)');
+  ctx.fillStyle = gloss;
   ctx.beginPath();
-  ctx.arc(ex, ey, L, Math.PI, Math.PI * 1.5);
-  ctx.stroke();
-  ctx.strokeStyle = '#2e7d32';
-  ctx.beginPath();
-  ctx.moveTo(ex - L - u, ey + br);
-  ctx.lineTo(ex + u * 2, ey + br);
-  ctx.stroke();
-  ctx.fillStyle = '#f8f6ee';
-  ctx.beginPath();
-  ctx.arc(ex, ey, br, 0, Math.PI * 2);
+  ctx.roundRect(bx, by, barW, barH, barH / 2);
   ctx.fill();
-  const th = (shot.elevDeg * Math.PI) / 180;
-  ctx.strokeStyle = '#c8a26a';
-  ctx.lineCap = 'round';
-  ctx.lineWidth = u * 0.9;
+  const thumb = ctx.createLinearGradient(0, by - u * 0.4, 0, by + barH + u * 0.4);
+  thumb.addColorStop(0, '#ffe08a');
+  thumb.addColorStop(1, '#ffb81f');
+  ctx.shadowColor = 'rgba(0,0,0,0.55)';
+  ctx.shadowBlur = u * 0.8;
+  ctx.fillStyle = thumb;
   ctx.beginPath();
-  ctx.moveTo(ex - Math.cos(th) * (br + u * 0.6), ey - Math.sin(th) * (br + u * 0.6));
-  ctx.lineTo(ex - Math.cos(th) * L, ey - Math.sin(th) * L);
-  ctx.stroke();
-  ctx.lineCap = 'butt';
-  ctx.fillStyle = '#c9d1d9';
-  ctx.font = `600 ${u * 2.6}px system-ui, sans-serif`;
+  ctx.roundRect(Math.max(bx, fillTo - u * 0.6), by - u * 0.4, u * 1.2, barH + u * 0.8, u * 0.6);
+  ctx.fill();
+  ctx.restore();
+  ctx.fillStyle = '#eef2f6';
+  ctx.font = `700 ${u * 2.6}px system-ui, sans-serif`;
+  ctx.fillText(`${shot.speed.toFixed(1)} m/s`, bx, cy + u * 2.3);
+  ctx.fillStyle = '#8a96a6';
+  ctx.font = `600 ${u * 2.2}px system-ui, sans-serif`;
+  ctx.textAlign = 'right';
+  ctx.fillText(speedLabel(shot.speed), bx + barW, cy + u * 2.3);
   ctx.textAlign = 'left';
-  ctx.fillText(`${shot.elevDeg}°`, ex + u * 2.4, cy - u * 1.6);
 
-  // tip (left of elevation): cue ball with the contact point
-  const tx = ex - L - u * 6;
+  // elevation (left of power): the HUD gauge, small
+  const ue = u * 0.2;
+  const L = u * 5.5;
+  const ex = bx - u * 10;
+  const ey = cy + u * 2.4;
+  const box = { x: ex - L - u * 1.5, y: y0 + u * 0.8, w: L + u * 4, h: h - u * 1.6 };
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(box.x, box.y, box.w, box.h, u);
+  ctx.fillStyle = 'rgba(255,255,255,0.03)';
+  ctx.fill();
+  ctx.clip();
+  drawElevation(ctx, box, shot.elevDeg, ex, ey, L, ue, false);
+  ctx.restore();
+  ctx.fillStyle = '#eef2f6';
+  ctx.font = `700 ${u * 2.6}px system-ui, sans-serif`;
+  ctx.fillText(`${shot.elevDeg}°`, box.x + box.w + u * 0.8, cy - u * 1.5);
+
+  // tip (left of elevation): the HUD picker, small
   const tr = u * 3.9;
-  ctx.fillStyle = '#f8f6ee';
-  ctx.beginPath();
-  ctx.arc(tx, cy, tr, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(0,0,0,0.18)';
-  ctx.lineWidth = Math.max(1, u * 0.2);
-  ctx.beginPath();
-  ctx.moveTo(tx - tr, cy);
-  ctx.lineTo(tx + tr, cy);
-  ctx.moveTo(tx, cy - tr);
-  ctx.lineTo(tx, cy + tr);
-  ctx.stroke();
-  ctx.fillStyle = '#1f6feb';
-  ctx.beginPath();
-  ctx.arc(tx + shot.tipX * tr, cy - shot.tipY * tr, u * 0.8, 0, Math.PI * 2);
-  ctx.fill();
+  const size = tr / 0.46;
+  const tx = box.x - u * 2 - tr;
+  ctx.save();
+  ctx.translate(tx - size / 2, cy - size / 2);
+  drawTipPicker(ctx, size, shot.tipX, shot.tipY, shot.elevDeg, { clear: false, presets: false });
+  ctx.restore();
 
   // caption (left), clipped before the tip
   ctx.save();
   ctx.beginPath();
   ctx.rect(0, y0, tx - tr - u * 2, h);
   ctx.clip();
-  ctx.fillStyle = '#e6edf3';
+  ctx.fillStyle = '#eef2f6';
   ctx.font = `600 ${u * 3}px system-ui, sans-serif`;
   ctx.fillText(caption, u * 2.5, cy);
   ctx.restore();
@@ -182,6 +205,7 @@ export async function exportPNG(
 ): Promise<Blob> {
   const { v, c, ctx, height, tableH } = frameSetup(table, width);
   drawScene(ctx, v, balls, R, { ...look(null), prediction, showCue: shot });
+  paintBehind(ctx, c.width, c.height);
   drawStrokeStrip(ctx, tableH, width, height - tableH, shot, caption);
   return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('PNG encode failed'))), 'image/png'));
 }
@@ -214,6 +238,7 @@ export async function exportGIF(
 
   const scene = (o: Partial<Overlay>) => {
     drawScene(ctx, v, balls, R, o);
+    paintBehind(ctx, width, height);
     drawStrokeStrip(ctx, tableH, width, height - tableH, shot, caption);
   };
   type Frame = { draw: () => void; delay: number };

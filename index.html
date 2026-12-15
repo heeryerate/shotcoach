@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="theme-color" content="#0d1117" />
+    <meta name="theme-color" content="#0b0f14" />
     <title>ShotCoach — pool shot studio</title>
     <link rel="stylesheet" href="/src/style.css" />
   </head>
@@ -12,20 +12,22 @@
     <header class="topbar">
       <div class="brand" title="ShotCoach: pool shot studio"><span>Shot</span>Coach</div>
       <div class="seg">
-        <button id="modeAim" class="on" title="Aim: drag on the table (A)"><i>🎯</i><span>Aim</span></button>
-        <button id="modeEdit" title="Move balls (M)"><i>✋</i><span>Move</span></button>
+        <button id="modeAim" class="on" title="Aim: drag on the table (A)"><i><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></i><span>Aim</span></button>
+        <button id="modeEdit" title="Move balls (M)"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></svg></i><span>Move</span></button>
         <select id="addSel" class="seg-select" title="Add a ball"></select>
-        <button id="removeBtn" title="Remove the selected ball (Del)"><i>🗑</i><span>Remove</span></button>
-        <button id="lockBtn" title="Lock / unlock the selected ball (or long-press it)"><i>🔒</i><span>Lock</span></button>
+        <button id="removeBtn" title="Remove the selected ball (Del)"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></i><span>Remove</span></button>
+        <button id="lockBtn" title="Lock / unlock the selected ball (or long-press it)"><i><svg class="ic-lock" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><svg class="ic-unlock" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.5-2"/></svg></i><span>Lock</span></button>
       </div>
       <div class="spacer"></div>
-      <button id="shootBtn" class="primary" title="Shoot (Space)"><i>▶</i><span>Shoot</span></button>
-      <button id="resetBtn" title="Back to the start of this layout (R)"><i>↺</i><span>Reset</span></button>
-      <button id="undoBtn" title="Undo shot (Ctrl+Z)"><i>↶</i><span>Undo</span></button>
-      <button id="redoBtn" title="Redo shot (Ctrl+Shift+Z)"><i>↷</i><span>Redo</span></button>
-      <button id="nextBtn" title="Next layout from the generator (N)"><i>⏭</i><span>Next</span></button>
+      <div class="seg hist">
+        <button id="resetBtn" title="Back to the start of this layout (R)"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></i><span>Reset</span></button>
+        <button id="undoBtn" title="Undo shot (Ctrl+Z)"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></i><span>Undo</span></button>
+        <button id="redoBtn" title="Redo shot (Ctrl+Shift+Z)"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg></i><span>Redo</span></button>
+      </div>
+      <button id="nextBtn" class="ghost" title="Next layout from the generator (N)"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l9 7-9 7z"/><path d="M18 5v14"/></svg></i><span>Next</span></button>
+      <button id="shootBtn" class="primary shoot" title="Shoot (Space)"><i><svg viewBox="0 0 24 24" aria-hidden="true" class="solid"><path d="M7 4.5v15l13-7.5z"/></svg></i><span>Shoot</span></button>
       <div class="dd">
-        <button id="exportBtn" title="Export / share"><i>⤓</i><span>Export</span></button>
+        <button id="exportBtn" title="Export / share"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg></i><span>Export</span></button>
         <div id="exportMenu" class="dd-menu export-menu" hidden>
           <div id="exportWhat" class="x-what">Latest shot</div>
           <div class="x-row"><span>Image</span><button data-x="share-png" class="x-share">Share</button><button data-x="png">Save</button></div>
@@ -34,7 +36,7 @@
           <div class="x-row x-misc"><button data-x="link">Copy link</button><button data-x="load">Load…</button></div>
         </div>
       </div>
-      <button id="menuBtn" title="Menu"><i>☰</i></button>
+      <button id="menuBtn" class="ghost" title="Menu"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></i></button>
       <input id="fileInput" type="file" accept=".json,.txt,application/json,text/plain" hidden />
     </header>
 
@@ -61,13 +63,26 @@
         </div>
       </div>
       <aside class="panel">
-        <canvas id="tipPicker" title="Cue tip: tap a dot to snap, drag for any point, double-tap to centre"></canvas>
-        <canvas id="elevGauge" title="Cue elevation 0–90°: drag, double-tap for level"></canvas>
-        <div id="power" class="power" title="Power: drag">
-          <div class="fill"></div>
-          <span class="lbl"></span>
-        </div>
-        <div id="jog" class="jog" title="Fine aim: drag sideways (0.01° per pixel)"></div>
+        <section class="pcard">
+          <header><b>Tip</b><output id="tipVal"></output></header>
+          <canvas id="tipPicker" title="Cue tip: tap a dot to snap, drag for any point, double-tap to centre"></canvas>
+        </section>
+        <section class="pcard">
+          <header><b>Elev</b><output id="elevVal"></output></header>
+          <canvas id="elevGauge" title="Cue elevation 0–90°: drag, double-tap for level"></canvas>
+        </section>
+        <section class="pcard grow">
+          <header><b>Power</b><output id="powVal"></output></header>
+          <div id="power" class="power" title="Power: drag">
+            <div class="fill"></div>
+            <div class="thumb"></div>
+            <span class="lbl"></span>
+          </div>
+        </section>
+        <section class="pcard">
+          <header><b>Fine aim</b></header>
+          <div id="jog" class="jog" title="Fine aim: drag sideways (0.01° per pixel)"></div>
+        </section>
       </aside>
     </main>
 

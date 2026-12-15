@@ -1,6 +1,6 @@
 /** Right-side control panel: tip position, cue elevation, power, fine aim. */
 import * as C from '../controller';
-import { drawTipPicker } from '../render';
+import { drawElevation, drawTipPicker } from '../render';
 import { on, st } from '../state';
 import { clampElev, clampTip, snapTip, TIP_VIEW } from '../tip';
 
@@ -85,70 +85,10 @@ export function initHud() {
   onDoubleTap(elev, () => C.setShot({ elevDeg: 0 }));
 
   function drawElev() {
-    const w = elev.width;
-    const h = elev.height;
     const d = window.devicePixelRatio || 1;
     const { r, px, py, len } = pivot();
-    const ox = (px - r.left) * d;
-    const oy = (py - r.top) * d;
-    const L = len * d;
-    const th = (st.shot.elevDeg * Math.PI) / 180;
-    ectx.clearRect(0, 0, w, h);
-    // arc and ticks
-    ectx.strokeStyle = '#3a4350';
-    ectx.lineWidth = 1 * d;
-    ectx.beginPath();
-    ectx.arc(ox, oy, L, Math.PI, Math.PI * 1.5);
-    ectx.stroke();
-    ectx.fillStyle = '#8b949e';
-    ectx.font = `${9 * d}px system-ui, sans-serif`;
-    ectx.textAlign = 'center';
-    ectx.textBaseline = 'middle';
-    for (const k of [0, 15, 30, 45, 60, 75, 90]) {
-      const a = (k * Math.PI) / 180;
-      const cx = ox - Math.cos(a) * L;
-      const cy = oy - Math.sin(a) * L;
-      ectx.beginPath();
-      ectx.moveTo(cx, cy);
-      ectx.lineTo(ox - Math.cos(a) * (L - 5 * d), oy - Math.sin(a) * (L - 5 * d));
-      ectx.stroke();
-      if (k % 30 === 0) ectx.fillText(String(k), ox - Math.cos(a) * (L + 8 * d), oy - Math.sin(a) * (L + 8 * d));
-    }
-    // cloth line and ball
-    const br = 7 * d;
-    ectx.strokeStyle = '#2e7d32';
-    ectx.lineWidth = 2 * d;
-    ectx.beginPath();
-    ectx.moveTo(4 * d, oy + br);
-    ectx.lineTo(w - 2 * d, oy + br);
-    ectx.stroke();
-    ectx.fillStyle = '#f8f6ee';
-    ectx.beginPath();
-    ectx.arc(ox, oy, br, 0, Math.PI * 2);
-    ectx.fill();
-    // cue stick
-    const tx = ox - Math.cos(th) * (br + 2 * d);
-    const ty = oy - Math.sin(th) * (br + 2 * d);
-    ectx.strokeStyle = '#c8a26a';
-    ectx.lineCap = 'round';
-    ectx.lineWidth = 4 * d;
-    ectx.beginPath();
-    ectx.moveTo(tx, ty);
-    ectx.lineTo(ox - Math.cos(th) * L * 0.95, oy - Math.sin(th) * L * 0.95);
-    ectx.stroke();
-    ectx.strokeStyle = '#5c9ded';
-    ectx.lineWidth = 4 * d;
-    ectx.beginPath();
-    ectx.moveTo(tx, ty);
-    ectx.lineTo(tx - Math.cos(th) * 3 * d, ty - Math.sin(th) * 3 * d);
-    ectx.stroke();
-    ectx.lineCap = 'butt';
-    // readout
-    ectx.fillStyle = '#e6edf3';
-    ectx.font = `700 ${13 * d}px system-ui, sans-serif`;
-    ectx.textAlign = 'right';
-    ectx.textBaseline = 'top';
-    ectx.fillText(`${st.shot.elevDeg}°`, w - 3 * d, 3 * d);
+    ectx.clearRect(0, 0, elev.width, elev.height);
+    drawElevation(ectx, { x: 0, y: 0, w: elev.width, h: elev.height }, st.shot.elevDeg, (px - r.left) * d, (py - r.top) * d, len * d, d);
   }
 
   // ---- power (vertical) ----
@@ -161,8 +101,12 @@ export function initHud() {
   };
   power.addEventListener('pointerdown', (e) => {
     C.capture(power, e);
+    power.classList.add('dragging');
     setFromEvent(e);
   });
+  const endPower = () => power.classList.remove('dragging');
+  power.addEventListener('pointerup', endPower);
+  power.addEventListener('pointercancel', endPower);
   power.addEventListener('pointermove', (e) => {
     if (e.buttons) setFromEvent(e);
   });
@@ -184,11 +128,47 @@ export function initHud() {
   jog.addEventListener('pointerup', endJog);
   jog.addEventListener('pointercancel', endJog);
 
+  // the tip dot eases to a new spot (drawing only; the shot already has the new value)
+  const shown = { x: st.shot.tipX, y: st.shot.tipY };
+  let tipRaf = 0;
+  const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+  function drawTip() {
+    const s = st.shot;
+    cancelAnimationFrame(tipRaf);
+    const from = { ...shown };
+    const dist = Math.hypot(s.tipX - from.x, s.tipY - from.y);
+    if (reduceMotion?.matches || dist < 1e-3 || dist > 0.9) {
+      shown.x = s.tipX;
+      shown.y = s.tipY;
+      drawTipPicker(tctx, tip.width, shown.x, shown.y, s.elevDeg);
+      return;
+    }
+    const t0 = performance.now();
+    const step = (now: number) => {
+      const f = Math.min(1, (now - t0) / 120);
+      const e = 1 - (1 - f) ** 3;
+      shown.x = from.x + (st.shot.tipX - from.x) * e;
+      shown.y = from.y + (st.shot.tipY - from.y) * e;
+      drawTipPicker(tctx, tip.width, shown.x, shown.y, st.shot.elevDeg);
+      if (f < 1) tipRaf = requestAnimationFrame(step);
+    };
+    tipRaf = requestAnimationFrame(step);
+  }
+
+  const tipVal = $('tipVal');
+  const elevVal = $('elevVal');
+  const powVal = $('powVal');
+  const signed = (v: number) => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(2);
   function sync() {
     const s = st.shot;
     fill.style.height = `${toFrac(s.speed) * 100}%`;
+    power.style.setProperty('--f', String(toFrac(s.speed)));
     lbl.textContent = `${s.speed.toFixed(1)} m/s · ${speedLabel(s.speed)}`;
-    drawTipPicker(tctx, tip.width, s.tipX, s.tipY, s.elevDeg);
+    tipVal.textContent = s.tipX === 0 && s.tipY === 0 ? 'centre' : `${signed(s.tipX)} ${signed(s.tipY)}`;
+    elevVal.textContent = `${s.elevDeg}°`;
+    powVal.textContent = `${s.speed.toFixed(1)} m/s`;
+    powVal.title = speedLabel(s.speed);
+    drawTip();
     drawElev();
   }
   on((t) => {

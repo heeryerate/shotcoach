@@ -178,8 +178,8 @@ export function drawTable(ctx: CanvasRenderingContext2D, v: View, grid: GridStyl
   const C = TABLE_COLORS[cloth];
   const IN = 0.0254;
   ctx.save();
-  ctx.fillStyle = '#0d1117';
-  ctx.fillRect(0, 0, v.width, v.height);
+  // transparent around the table: the page shows through (exports paint their own background)
+  ctx.clearRect(0, 0, v.width, v.height);
 
   const rect = (x0: number, y0: number, x1: number, y1: number, fill: string | CanvasGradient, r = 0) => {
     const [ax, ay] = v.toScreen(x0, y0);
@@ -203,7 +203,13 @@ export function drawTable(ctx: CanvasRenderingContext2D, v: View, grid: GridStyl
 
   // rail: outer rim and inner wood, 6" from the nose on every table
   const rw = sp.railWidth;
+  // the frame casts a soft shadow, so the table sits on the page
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.55)';
+  ctx.shadowBlur = Math.max(6, 1.6 * IN * s);
+  ctx.shadowOffsetY = Math.max(2, 0.5 * IN * s);
   rect(-rw, -rw, t.L + rw, t.W + rw, C.rim, 1.4 * IN * s);
+  ctx.restore();
   rect(-rw + 0.45 * IN, -rw + 0.45 * IN, t.L + rw - 0.45 * IN, t.W + rw - 0.45 * IN, C.wood, 1.0 * IN * s);
 
   // pockets, in the reference's layer order: gold rim, cloth (with the shelf between the jaws), then the drop hole
@@ -790,60 +796,272 @@ export function drawScene(
  * Cue-tip picker: the playable part of the cue-ball face, zoomed so its edge is
  * the miscue limit (TIP_VIEW). Rings mark the presets' 1/2/3-tip distances.
  */
-export function drawTipPicker(ctx: CanvasRenderingContext2D, size: number, tipX: number, tipY: number, elevDeg = 0) {
+/** Page background, shared by the table canvas and exports. */
+export const APP_BG = '#0b0f14';
+export const ACCENT = '#ffc940';
+
+/** A shaded cue ball (2.5D): body, terminator, specular highlight. */
+export function drawCueBall3D(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, shadow = true) {
+  if (shadow) {
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.5)';
+    ctx.shadowBlur = r * 0.18;
+    ctx.shadowOffsetY = r * 0.06;
+    ctx.fillStyle = '#d8d3c4';
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+  const g = ctx.createRadialGradient(cx - r * 0.38, cy - r * 0.42, r * 0.05, cx - r * 0.1, cy - r * 0.1, r * 1.25);
+  g.addColorStop(0, '#ffffff');
+  g.addColorStop(0.35, '#f6f3ea');
+  g.addColorStop(0.75, '#d9d3c3');
+  g.addColorStop(1, '#a8a191');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fill();
+  // bounce light on the lower rim
+  const rim = ctx.createLinearGradient(cx, cy + r * 0.4, cx, cy + r);
+  rim.addColorStop(0, 'rgba(255,255,255,0)');
+  rim.addColorStop(1, 'rgba(255,255,255,0.18)');
+  ctx.fillStyle = rim;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r * 0.98, 0, Math.PI * 2);
+  ctx.fill();
+  // specular highlight
+  const h = ctx.createRadialGradient(cx - r * 0.4, cy - r * 0.45, 0, cx - r * 0.4, cy - r * 0.45, r * 0.32);
+  h.addColorStop(0, 'rgba(255,255,255,0.95)');
+  h.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = h;
+  ctx.beginPath();
+  ctx.arc(cx - r * 0.4, cy - r * 0.45, r * 0.32, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+/**
+ * Tip picker: the cue ball seen down the cue, with engraved rings, the miscue
+ * rim, preset dimples and the chalked tip at the contact point. The ball radius
+ * is size * 0.46 (pointer maths in the HUD depends on it).
+ */
+export function drawTipPicker(
+  ctx: CanvasRenderingContext2D,
+  size: number,
+  tipX: number,
+  tipY: number,
+  elevDeg = 0,
+  opts: { clear?: boolean; presets?: boolean } = {},
+) {
   const c = size / 2;
   const r = size * 0.46;
   const k = r / TIP_VIEW; // pixels per unit of tip offset
-  ctx.clearRect(0, 0, size, size);
-  ctx.fillStyle = '#f8f6ee';
+  if (opts.clear !== false) ctx.clearRect(0, 0, size, size);
+  drawCueBall3D(ctx, c, c, r);
+  ctx.save();
   ctx.beginPath();
   ctx.arc(c, c, r, 0, Math.PI * 2);
-  ctx.fill();
-  // miscue band 0.5 .. 0.6 R
-  ctx.fillStyle = 'rgba(220,60,60,0.22)';
-  ctx.beginPath();
-  ctx.arc(c, c, r, 0, Math.PI * 2);
-  ctx.arc(c, c, 0.5 * k, 0, Math.PI * 2, true);
-  ctx.fill();
-  // elevated cue: no draw (lower half) allowed
+  ctx.clip();
+  // miscue rim 0.5 .. 0.6 R: a soft red glow toward the edge
+  const m = ctx.createRadialGradient(c, c, 0.5 * k, c, c, r);
+  m.addColorStop(0, 'rgba(239,68,68,0)');
+  m.addColorStop(1, 'rgba(239,68,68,0.42)');
+  ctx.fillStyle = m;
+  ctx.fillRect(0, 0, size, size);
+  // elevated cue: no draw, the lower half fades out
   if (elevDeg > 0) {
-    ctx.fillStyle = 'rgba(40,40,40,0.45)';
+    const f = ctx.createLinearGradient(0, c, 0, c + r);
+    f.addColorStop(0, 'rgba(20,24,30,0.25)');
+    f.addColorStop(1, 'rgba(20,24,30,0.6)');
+    ctx.fillStyle = f;
+    ctx.fillRect(0, c, size, r);
+  }
+  // engraved rings and cross: a dark line with a light edge under it
+  const lw = Math.max(1, size * 0.006);
+  const groove = (draw: () => void) => {
+    ctx.lineWidth = lw;
+    ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+    ctx.save();
+    ctx.translate(0, lw);
     ctx.beginPath();
-    ctx.arc(c, c, r, 0, Math.PI);
+    draw();
+    ctx.stroke();
+    ctx.restore();
+    ctx.strokeStyle = 'rgba(60,50,30,0.2)';
+    ctx.beginPath();
+    draw();
+    ctx.stroke();
+  };
+  for (const ring of TIP_RINGS) groove(() => ctx.arc(c, c, ring * k, 0, Math.PI * 2));
+  groove(() => {
+    ctx.moveTo(c - r, c);
+    ctx.lineTo(c + r, c);
+    ctx.moveTo(c, c - r);
+    ctx.lineTo(c, c + r);
+  });
+  // presets: small dimples
+  if (opts.presets !== false) {
+    const dr = Math.max(1.5, size * 0.02);
+    for (const [px, py] of TIP_PRESETS) {
+      if (elevDeg > 0 && py < 0) continue;
+      const x = c + px * k;
+      const y = c - py * k;
+      ctx.fillStyle = 'rgba(70,60,40,0.28)';
+      ctx.beginPath();
+      ctx.arc(x, y, dr, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+      ctx.lineWidth = Math.max(0.75, dr * 0.35);
+      ctx.beginPath();
+      ctx.arc(x, y, dr, 0.15 * Math.PI, 0.85 * Math.PI);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+  // the chalked tip, seen head-on, with an accent glow
+  const tx = c + tipX * k;
+  const ty = c - tipY * k;
+  const tr = Math.max(5, size * 0.065);
+  const glow = ctx.createRadialGradient(tx, ty, tr * 0.8, tx, ty, tr * 2.1);
+  glow.addColorStop(0, 'rgba(255,201,64,0.55)');
+  glow.addColorStop(1, 'rgba(255,201,64,0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(tx, ty, tr * 2.1, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.45)';
+  ctx.shadowBlur = tr * 0.6;
+  ctx.shadowOffsetY = tr * 0.2;
+  const tg = ctx.createRadialGradient(tx - tr * 0.3, ty - tr * 0.35, tr * 0.1, tx, ty, tr);
+  tg.addColorStop(0, '#7cc0ff');
+  tg.addColorStop(0.6, '#2f7fe0');
+  tg.addColorStop(1, '#1550a8');
+  ctx.fillStyle = tg;
+  ctx.beginPath();
+  ctx.arc(tx, ty, tr, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = Math.max(1.5, tr * 0.22);
+  ctx.beginPath();
+  ctx.arc(tx, ty, tr, 0, Math.PI * 2);
+  ctx.stroke();
+}
+
+/**
+ * Elevation gauge, side view: felt, the cue ball, a tapered cue pivoting on it
+ * and a dial with the angle swept in the accent colour. (ox, oy) is the ball
+ * centre and L the dial radius, in canvas pixels; u is one CSS pixel.
+ */
+export function drawElevation(
+  ctx: CanvasRenderingContext2D,
+  box: { x: number; y: number; w: number; h: number },
+  elevDeg: number,
+  ox: number,
+  oy: number,
+  L: number,
+  u: number,
+  labels = true,
+) {
+  const br = 7 * u;
+  const th = (elevDeg * Math.PI) / 180;
+  const floor = oy + br;
+  // felt with a cushion-nose edge
+  const felt = ctx.createLinearGradient(0, floor, 0, box.y + box.h);
+  felt.addColorStop(0, '#22a06b');
+  felt.addColorStop(1, '#13603f');
+  ctx.fillStyle = felt;
+  ctx.fillRect(box.x, floor, box.w, box.y + box.h - floor);
+  ctx.fillStyle = 'rgba(140,240,190,0.55)';
+  ctx.fillRect(box.x, floor, box.w, Math.max(1, u));
+  // dial track, ticks and the accent sweep
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = 'rgba(255,255,255,0.09)';
+  ctx.lineWidth = 4 * u;
+  ctx.beginPath();
+  ctx.arc(ox, oy, L, Math.PI, Math.PI * 1.5);
+  ctx.stroke();
+  if (elevDeg > 0) {
+    ctx.strokeStyle = ACCENT;
+    ctx.shadowColor = 'rgba(255,201,64,0.6)';
+    ctx.shadowBlur = 6 * u;
+    ctx.beginPath();
+    ctx.arc(ox, oy, L, Math.PI, Math.PI + th);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+  }
+  ctx.lineCap = 'butt';
+  ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+  ctx.lineWidth = Math.max(1, u);
+  ctx.fillStyle = 'rgba(230,237,243,0.5)';
+  ctx.font = `600 ${8.5 * u}px system-ui, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (let deg = 0; deg <= 90; deg += 15) {
+    const a = (deg * Math.PI) / 180;
+    const r0 = L - 7 * u;
+    const r1 = L - (deg % 30 === 0 ? 11 * u : 9 * u);
+    ctx.beginPath();
+    ctx.moveTo(ox - Math.cos(a) * r0, oy - Math.sin(a) * r0);
+    ctx.lineTo(ox - Math.cos(a) * r1, oy - Math.sin(a) * r1);
+    ctx.stroke();
+    if (labels && (deg === 30 || deg === 60)) ctx.fillText(String(deg), ox - Math.cos(a) * (L - 19 * u), oy - Math.sin(a) * (L - 19 * u));
+  }
+  // the cue's shadow on the felt
+  const reach = L * 0.95;
+  ctx.save();
+  ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+  ctx.lineWidth = 3 * u;
+  ctx.shadowColor = 'rgba(0,0,0,0.6)';
+  ctx.shadowBlur = 4 * u;
+  ctx.beginPath();
+  ctx.moveTo(ox - br - 2 * u, floor + 1.5 * u);
+  ctx.lineTo(ox - Math.cos(th) * reach - Math.sin(th) * 6 * u, floor + 1.5 * u);
+  ctx.stroke();
+  ctx.restore();
+  drawCueBall3D(ctx, ox, oy, br);
+  // tapered cue: chalked tip, white ferrule, maple shaft darkening to the butt
+  const dx = -Math.cos(th);
+  const dy = -Math.sin(th);
+  const nx = -dy;
+  const ny = dx;
+  const p0 = br + 2 * u; // tip end
+  const p1 = reach; // butt end
+  const w0 = 1.7 * u;
+  const w1 = 3.4 * u;
+  const at = (d: number, w: number, side: number) => [ox + dx * d + nx * w * side, oy + dy * d + ny * w * side];
+  const shaft = ctx.createLinearGradient(ox + dx * p0, oy + dy * p0, ox + dx * p1, oy + dy * p1);
+  shaft.addColorStop(0, '#f1dfb6');
+  shaft.addColorStop(0.55, '#d9b77a');
+  shaft.addColorStop(0.62, '#3a2416');
+  shaft.addColorStop(1, '#1f140c');
+  ctx.fillStyle = shaft;
+  ctx.beginPath();
+  ctx.moveTo(...(at(p0, w0, 1) as [number, number]));
+  ctx.lineTo(...(at(p1, w1, 1) as [number, number]));
+  ctx.lineTo(...(at(p1, w1, -1) as [number, number]));
+  ctx.lineTo(...(at(p0, w0, -1) as [number, number]));
+  ctx.closePath();
+  ctx.fill();
+  // sheen along the upper edge
+  ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+  ctx.lineWidth = Math.max(0.75, 0.6 * u);
+  ctx.beginPath();
+  ctx.moveTo(...(at(p0 + 6 * u, w0 * 0.5, 1) as [number, number]));
+  ctx.lineTo(...(at(p1 * 0.55, w1 * 0.45, 1) as [number, number]));
+  ctx.stroke();
+  const band = (d0: number, d1: number, color: string) => {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(...(at(d0, w0 * 1.02, 1) as [number, number]));
+    ctx.lineTo(...(at(d1, w0 * 1.05, 1) as [number, number]));
+    ctx.lineTo(...(at(d1, w0 * 1.05, -1) as [number, number]));
+    ctx.lineTo(...(at(d0, w0 * 1.02, -1) as [number, number]));
     ctx.closePath();
     ctx.fill();
-  }
-  ctx.strokeStyle = 'rgba(0,0,0,0.18)';
-  ctx.lineWidth = 1;
-  for (const ring of TIP_RINGS) {
-    ctx.beginPath();
-    ctx.arc(c, c, ring * k, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-  ctx.beginPath();
-  ctx.moveTo(c - r, c);
-  ctx.lineTo(c + r, c);
-  ctx.moveTo(c, c - r);
-  ctx.lineTo(c, c + r);
-  ctx.stroke();
-  ctx.strokeStyle = 'rgba(0,0,0,0.35)';
-  ctx.beginPath();
-  ctx.arc(c, c, r, 0, Math.PI * 2);
-  ctx.stroke();
-  // presets: 3 rings x 8 directions + centre
-  ctx.fillStyle = 'rgba(0,0,0,0.4)';
-  for (const [px, py] of TIP_PRESETS) {
-    if (elevDeg > 0 && py < 0) continue;
-    ctx.beginPath();
-    ctx.arc(c + px * k, c - py * k, Math.max(2, size * 0.022), 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.fillStyle = '#1565c0';
-  ctx.beginPath();
-  ctx.arc(c + tipX * k, c - tipY * k, Math.max(6, size * 0.06), 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = '#fff';
-  ctx.lineWidth = 2;
-  ctx.stroke();
+  };
+  band(p0, p0 + 2.5 * u, '#3d8bfd');
+  band(p0 + 2.5 * u, p0 + 7 * u, '#f4f1ea');
 }
 
