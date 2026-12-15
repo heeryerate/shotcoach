@@ -56,8 +56,15 @@ function rackPositions(table: Table, R: number, rows: number[]): { x: number; y:
 
 export const headSpot = (t: Table) => ({ x: t.L * 0.25, y: t.W / 2 });
 
-export function nineBallRack(table: Table, R: number, seed = Date.now()): BallPlacement[] {
-  const pos = rackPositions(table, R, [1, 2, 3, 2, 1]);
+export type NineRack = 'traditional' | 'wpa2025';
+
+/**
+ * 9-ball diamond. Traditional / APA: the 1 on the foot spot, the 9 in the centre.
+ * WPA 2025: the same diamond two rows toward the head, so the 9 is on the foot spot.
+ */
+export function nineBallRack(table: Table, R: number, seed = Date.now(), style: NineRack = 'traditional'): BallPlacement[] {
+  const shift = style === 'wpa2025' ? 2 * (2 * R + 1e-4) * (Math.sqrt(3) / 2) : 0;
+  const pos = rackPositions(table, R, [1, 2, 3, 2, 1]).map((p) => ({ x: p.x - shift, y: p.y }));
   const rnd = mulberry32(seed);
   const others = shuffle([2, 3, 4, 5, 6, 7, 8], rnd);
   const ids = [1, others[0], others[1], others[2], 9, others[3], others[4], others[5], others[6]];

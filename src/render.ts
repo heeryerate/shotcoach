@@ -24,7 +24,6 @@ const isStripe = (id: number) => id > 8 && id < BLOCKER;
 const label = (id: number) => (id === BLOCKER ? 'B' : String(id));
 
 /** Border (rail + wood) around the nose rectangle, in metres. */
-export const FRAME = 0.13;
 
 /** World (metres, y up) <-> screen (pixels, y down). Rotated = portrait. */
 export class View {
@@ -43,13 +42,14 @@ export class View {
   fit(width: number, height: number, allowRotate = true) {
     this.width = width;
     this.height = height;
-    const L = this.table.L + 2 * FRAME;
-    const W = this.table.W + 2 * FRAME;
+    const F = this.table.spec.railWidth;
+    const L = this.table.L + 2 * F;
+    const W = this.table.W + 2 * F;
     this.rotated = allowRotate && height > width * 1.15;
     const [sw, sh] = this.rotated ? [W, L] : [L, W];
     this.scale = Math.min(width / sw, height / sh);
-    this.ox = (width - sw * this.scale) / 2 + FRAME * this.scale;
-    this.oy = (height - sh * this.scale) / 2 + FRAME * this.scale;
+    this.ox = (width - sw * this.scale) / 2 + F * this.scale;
+    this.oy = (height - sh * this.scale) / 2 + F * this.scale;
   }
 
   toScreen(x: number, y: number): [number, number] {
@@ -90,6 +90,7 @@ export interface Overlay {
   orientOf?: ((id: number) => Quat | undefined) | null;
   caption?: string;
   grid?: GridStyle;
+  cloth?: 'green' | 'blue';
   /** preview only the cue ball's path up to its first contact */
   firstContactOnly?: boolean;
   cueStyle?: CueStyle;
@@ -158,14 +159,29 @@ function strokePath(ctx: CanvasRenderingContext2D, v: View, pts: [number, number
   ctx.stroke();
 }
 
-export function drawTable(ctx: CanvasRenderingContext2D, v: View, grid: GridStyle = 'off') {
+/** Colours after the reference images: "game" (green cloth) and "real" (blue cloth). */
+const TABLE_COLORS = {
+  green: { rim: '#b86d3c', wood: '#8b4a23', clothIn: '#25a86c', clothOut: '#1c8f5a', cushion: '#147a4a', nose: '#5ccf95' },
+  blue: { rim: '#8a5a35', wood: '#5c3a22', clothIn: '#2b8fc6', clothOut: '#1f74ad', cushion: '#1d6ea4', nose: '#7cc8f0' },
+} as const;
+const GOLD = '#d9b05a';
+
+/**
+ * The table as in references/pool-table-reference/images: rounded two-tone
+ * rail, gold-rimmed drop holes, cloth, cushions cut at the pocket angles with a
+ * light nose line, diamond sights, head string / long string and spots.
+ */
+export function drawTable(ctx: CanvasRenderingContext2D, v: View, grid: GridStyle = 'off', cloth: 'green' | 'blue' = 'green') {
   const t = v.table;
   const s = v.scale;
+  const sp = t.spec;
+  const C = TABLE_COLORS[cloth];
+  const IN = 0.0254;
   ctx.save();
   ctx.fillStyle = '#0d1117';
   ctx.fillRect(0, 0, v.width, v.height);
 
-  const rect = (x0: number, y0: number, x1: number, y1: number, fill: string, r = 0) => {
+  const rect = (x0: number, y0: number, x1: number, y1: number, fill: string | CanvasGradient, r = 0) => {
     const [ax, ay] = v.toScreen(x0, y0);
     const [bx, by] = v.toScreen(x1, y1);
     ctx.fillStyle = fill;
@@ -173,24 +189,9 @@ export function drawTable(ctx: CanvasRenderingContext2D, v: View, grid: GridStyl
     ctx.roundRect(Math.min(ax, bx), Math.min(ay, by), Math.abs(bx - ax), Math.abs(by - ay), r);
     ctx.fill();
   };
-  // wood
-  rect(-FRAME, -FRAME, t.L + FRAME, t.W + FRAME, '#5a3518', 0.05 * s);
-  rect(-FRAME + 0.015, -FRAME + 0.015, t.L + FRAME - 0.015, t.W + FRAME - 0.015, '#6e4321', 0.04 * s);
-  // cushions
-  rect(-0.05, -0.05, t.L + 0.05, t.W + 0.05, '#0f5e3c');
-  // felt
-  const [fx0, fy0] = v.toScreen(0, 0);
-  const [fx1, fy1] = v.toScreen(t.L, t.W);
-  const grd = ctx.createRadialGradient((fx0 + fx1) / 2, (fy0 + fy1) / 2, 10, (fx0 + fx1) / 2, (fy0 + fy1) / 2, Math.max(Math.abs(fx1 - fx0), Math.abs(fy1 - fy0)) * 0.7);
-  grd.addColorStop(0, '#1a8a57');
-  grd.addColorStop(1, '#137248');
-  rect(0, 0, t.L, t.W, grd as unknown as string);
-
-  // pockets: channel between jaws + hole
-  for (const p of t.pockets) {
-    ctx.fillStyle = '#060606';
+  const poly = (pts: { x: number; y: number }[], fill: string) => {
+    ctx.fillStyle = fill;
     ctx.beginPath();
-    const pts = [p.mouth[0], p.jawEnds[0], p.jawEnds[1], p.mouth[1]];
     pts.forEach((q, i) => {
       const [x, y] = v.toScreen(q.x, q.y);
       if (i === 0) ctx.moveTo(x, y);
@@ -198,23 +199,73 @@ export function drawTable(ctx: CanvasRenderingContext2D, v: View, grid: GridStyl
     });
     ctx.closePath();
     ctx.fill();
-    const isCorner = p.id.endsWith('L') || p.id.endsWith('R');
-    const off = isCorner ? 0.02 : 0.035;
-    const cx = p.center.x + Math.sign(p.center.x - t.L / 2) * (isCorner ? off : 0);
-    const cy = p.center.y + Math.sign(p.center.y - t.W / 2) * (isCorner ? off : off - 0.03);
-    const [hx, hy] = v.toScreen(cx, cy);
+  };
+
+  // rail: outer rim and inner wood, 6" from the nose on every table
+  const rw = sp.railWidth;
+  rect(-rw, -rw, t.L + rw, t.W + rw, C.rim, 1.4 * IN * s);
+  rect(-rw + 0.45 * IN, -rw + 0.45 * IN, t.L + rw - 0.45 * IN, t.W + rw - 0.45 * IN, C.wood, 1.0 * IN * s);
+
+  // pockets, in the reference's layer order: gold rim, cloth (with the shelf between the jaws), then the drop hole
+  for (const p of t.pockets) {
+    const [hx, hy] = v.toScreen(p.center.x, p.center.y);
+    ctx.fillStyle = GOLD;
     ctx.beginPath();
-    ctx.arc(hx, hy, (isCorner ? 0.062 : 0.058) * s, 0, Math.PI * 2);
+    ctx.arc(hx, hy, (p.radius + 0.45 * IN) * s, 0, Math.PI * 2);
     ctx.fill();
   }
-  // diamonds
-  ctx.fillStyle = '#e9dcc0';
-  const dm = FRAME * 0.55;
+  const [fx0, fy0] = v.toScreen(0, 0);
+  const [fx1, fy1] = v.toScreen(t.L, t.W);
+  const grd = ctx.createRadialGradient((fx0 + fx1) / 2, (fy0 + fy1) / 2, 10, (fx0 + fx1) / 2, (fy0 + fy1) / 2, Math.max(Math.abs(fx1 - fx0), Math.abs(fy1 - fy0)) * 0.7);
+  grd.addColorStop(0, C.clothIn);
+  grd.addColorStop(1, C.clothOut);
+  rect(0, 0, t.L, t.W, grd);
+  for (const p of t.pockets) poly([p.mouth[0], p.jawEnds[0], p.jawEnds[1], p.mouth[1]], C.clothOut);
+  for (const p of t.pockets) {
+    const [hx, hy] = v.toScreen(p.center.x, p.center.y);
+    ctx.fillStyle = '#0a0d0b';
+    ctx.beginPath();
+    ctx.arc(hx, hy, p.radius * s, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // cushions (cut at the jaw angles) and their nose line
+  for (const c of t.cushions) poly([c.nose[0], c.nose[1], c.back[1], c.back[0]], C.cushion);
+  ctx.strokeStyle = C.nose;
+  ctx.lineWidth = Math.max(1, 0.18 * IN * s);
+  ctx.beginPath();
+  for (const c of t.cushions) {
+    ctx.moveTo(...v.toScreen(c.nose[0].x, c.nose[0].y));
+    ctx.lineTo(...v.toScreen(c.nose[1].x, c.nose[1].y));
+  }
+  ctx.stroke();
+
+  // sights: diamonds, long axis across the rail, 3 11/16" from the nose
+  const so = sp.sightOffset;
+  const sight = (x: number, y: number, acrossX: boolean) => {
+    const a = 0.55 * IN; // half length across the rail
+    const b = 0.2 * IN; // half width along it
+    const [ax, ay] = acrossX ? [a, b] : [b, a];
+    poly(
+      [
+        { x: x - ax, y },
+        { x, y: y + ay },
+        { x: x + ax, y },
+        { x, y: y - ay },
+      ],
+      '#f4efe2',
+    );
+  };
   for (let i = 1; i < 8; i++) {
     if (i === 4) continue;
-    for (const y of [-dm, t.W + dm]) dot(ctx, v, (t.L * i) / 8, y, 0.008 * s);
+    sight((t.L * i) / 8, -so, false);
+    sight((t.L * i) / 8, t.W + so, false);
   }
-  for (let i = 1; i < 4; i++) for (const x of [-dm, t.L + dm]) dot(ctx, v, x, (t.W * i) / 4, 0.008 * s);
+  for (let j = 1; j < 4; j++) {
+    sight(-so, (t.W * j) / 4, true);
+    sight(t.L + so, (t.W * j) / 4, true);
+  }
+
   if (grid === 'diagonal' || grid === 'both') {
     // lines through the diamond points at the diamond-grid diagonal (45° on a 2:1 table):
     // in diamond units (u = x/dx, w = y/dy) the families u - w = k and u + w = k
@@ -254,15 +305,21 @@ export function drawTable(ctx: CanvasRenderingContext2D, v: View, grid: GridStyl
     }
     ctx.stroke();
   }
-  // head string & foot spot (faint)
-  ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+  // head string, long string, head and foot spots
+  ctx.strokeStyle = 'rgba(255,255,255,0.16)';
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(...v.toScreen(t.L / 4, 0));
   ctx.lineTo(...v.toScreen(t.L / 4, t.W));
   ctx.stroke();
-  ctx.fillStyle = 'rgba(255,255,255,0.25)';
-  dot(ctx, v, (t.L * 3) / 4, t.W / 2, 0.004 * s);
+  ctx.strokeStyle = 'rgba(255,255,255,0.07)';
+  ctx.beginPath();
+  ctx.moveTo(...v.toScreen(0, t.W / 2));
+  ctx.lineTo(...v.toScreen(t.L, t.W / 2));
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,0.55)';
+  dot(ctx, v, t.L / 4, t.W / 2, Math.max(1.5, 0.18 * IN * s));
+  dot(ctx, v, (t.L * 3) / 4, t.W / 2, Math.max(1.5, 0.18 * IN * s));
   ctx.restore();
 }
 
@@ -624,7 +681,7 @@ export function drawScene(
   R: number,
   o: Overlay,
 ) {
-  drawTable(ctx, v, o.grid);
+  drawTable(ctx, v, o.grid, o.cloth);
   const pred = o.prediction;
   const cueLook = (extra: BallLook = {}): BallLook => ({ cueStyle: o.cueStyle, orient: o.cueOrient, ...extra });
 

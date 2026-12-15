@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>台球桌俯视图</title>
+<meta name="claude:search" content="True-to-scale top views of a pool (billiards) table, drawn from WPA equipment specs. Shows a realistic table and a flat 2D game-style table, racked for 9-ball or 8-ball, in 9 ft and 8 ft sizes, with pocket close-ups, ratios and copyable SVG and geometry JSON. Dark pool-hall look with blue and green cloth.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#17191b;--pan:#212528;--ink:#f1f3f2;--mut:#aeb7ba;--line:#3b4246;--chalk:#62bfe6}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Barlow,"PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif;overflow-x:clip}
+main>*{padding-inline:max(16px,calc((100vw - 1180px)/2))}
+h1{font-size:clamp(30px,5vw,44px);line-height:1.1;margin:0;font-weight:600}
+h2{font-size:24px;line-height:1.2;margin:0;font-weight:600}
+p{margin:0;max-width:66ch}.m{color:var(--mut)}a{color:var(--chalk)}
+svg{display:block;width:100%;height:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body><main>
+
+<style>
+header{padding-block:28px 18px;display:grid;gap:8px}
+.bar{display:flex;flex-wrap:wrap;gap:12px 22px;padding-block:12px;background:var(--pan)}
+fieldset{border:0;margin:0;padding:0;display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+legend{float:left;font-size:14px;color:var(--mut);margin-right:4px}
+button{font:500 15px/1 inherit;font-family:inherit;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:6px;background:transparent;color:var(--ink);cursor:pointer}
+button[aria-pressed=true]{background:var(--chalk);border-color:var(--chalk);color:#08202b}
+button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.view{padding-block:26px 4px;display:grid;gap:12px}
+.hd{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px}
+</style>
+<header><h1>台球桌俯视图</h1>
+<p class="m">9-ball 和 8-ball 用同一张桌，区别只在摆球。所有线条由同一套英寸坐标生成，切换桌型时比例尺不变。</p></header>
+<div class="bar" id="bar"></div>
+<section class="view"><div class="hd"><h2>真实球桌</h2><button id="cp-real">复制 SVG</button></div><div id="real"></div></section>
+<section class="view"><div class="hd"><h2>游戏版 2D</h2><button id="cp-game">复制 SVG</button></div><div id="game"></div></section>
+
+<style>
+.r{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px;padding-block:34px}
+.r b{display:block;font-size:clamp(28px,4.4vw,44px);line-height:1.1;font-weight:600;color:var(--chalk)}
+.r span{font-size:15px;color:var(--mut)}
+@media(max-width:600px){.r{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.pk{padding-block:34px;background:var(--pan);display:grid;gap:16px}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+@media(max-width:600px){.two{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="r" id="ratios" aria-label="比例"></section>
+<section class="pk"><h2>袋口放大</h2><p class="m">两图和图中的白球都用同一比例尺。</p><div class="two"><div id="zc"></div><div id="zs"></div></div></section>
+
+<style>
+.sp{padding-block:34px 48px;display:grid;gap:16px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:start;padding:9px 12px 9px 0;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--mut);font-weight:500}
+@media(max-width:600px){thead{display:none}tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}td{border:0;padding:2px 0}td:first-child{font-weight:600}td:nth-child(2)::before{content:"本图："}td:nth-child(3)::before{content:"规格："}}
+</style>
+<section class="sp"><div class="hd"><h2>尺寸依据</h2><button id="cp-json">复制几何数据 JSON</button></div>
+<table><thead><tr><th>项目</th><th>本图取值</th><th>WPA 规格</th></tr></thead><tbody id="spec"></tbody></table>
+<p class="m">rail 总宽、shelf、cushion 宽度在规格里是范围，本图各取一个值。落袋孔半径规格未给，是绘图取值。木纹、台呢颜色、球号的随机位置只影响外观。</p>
+<p class="m">来源：<a href="https://www.poolroom.com/tournament-table-equipment-specifications/">WPA 器材规格</a>、<a href="https://www.hkbilliardsports.org.hk/wp-content/uploads/2026/03/2025.09.15-WPA-Rules-WPA-Regs-NP.pdf">WPA 规则 2025-09-15</a>、<a href="https://rules.poolplayers.com/game-rules/racking/">APA 摆球规则</a></p></section>
+</main>
+<script>
+{
+const $=i=>document.getElementById(i),R=Math.PI/180,f=n=>+n.toFixed(4);
+const SIZE={'9':[100,50,'9 ft'],'8':[92,46,'8 ft'],'h':[88,44,'8 ft 家用']};
+const D=2.25,CM=4.5,SM=5,CUT=142,SCUT=104,CW=2,RAIL=6,SIGHT=3.6875,SHELF=1.5,SSHELF=.1875,CR=2.4,SR=2.25;
+const COL={1:'#f2b90f',2:'#1746a8',3:'#d0202a',4:'#5a2a86',5:'#ee6a1a',6:'#0c7a45',7:'#7c1c25',8:'#141414'};
+const st={g:'9',s:'9',r:'new',d:1};
+
+// 全部几何：单位 inch，原点 = 左上角 cushion nose 交点，x 向右，y 向下
+function geo(){
+  const [L,W]=SIZE[st.s],a=CM/Math.SQRT2,h=SM/2,cb=CW/Math.tan((180-CUT)*R),sb=CW/Math.tan((180-SCUT)*R);
+  const tl=[[a,0],[L/2-h,0],[L/2-h+sb,-CW],[a-cb,-CW]],lf=[[0,a],[0,W-a],[-CW,W-a+cb],[-CW,a-cb]];
+  const mx=p=>p.map(([x,y])=>[L-x,y]),my=p=>p.map(([x,y])=>[x,W-y]);
+  const cushions=[tl,mx(tl),my(tl),mx(my(tl)),lf,mx(lf)].map(p=>p.map(q=>q.map(f)));
+  const c=a/2-(SHELF+CR)/Math.SQRT2,sy=-(SSHELF+SR);
+  const pockets=[[c,c,CR],[L/2,sy,SR],[L-c,c,CR],[c,W-c,CR],[L/2,W-sy,SR],[L-c,W-c,CR]].map(p=>p.map(f));
+  const sights=[];for(let i=1;i<8;i++)if(i!=4)sights.push([L*i/8,-SIGHT,0],[L*i/8,W+SIGHT,0]);
+  for(let i=1;i<4;i++)sights.push([-SIGHT,W*i/4,1],[L+SIGHT,W*i/4,1]);
+  const rows=st.g=='9'?[[1],[3,4],[5,9,6],[7,8],[2]]:[[1],[9,2],[10,8,3],[4,14,7,11],[12,6,15,13,5]];
+  const dx=D*Math.sqrt(3)/2,x0=L*.75-(st.g=='9'&&st.r=='new'?2*dx:0),balls=[{n:0,x:f(L*.22),y:W/2}];
+  rows.forEach((r,i)=>r.forEach((n,j)=>balls.push({n,x:f(x0+i*dx),y:f(W/2+(j-(r.length-1)/2)*D)})));
+  return {L,W,a,h,cushions,pockets,sights,balls,headSpot:[L/4,W/2],footSpot:[L*.75,W/2]};
+}
+const pt=p=>p.map(q=>q.join()).join(' ');
+function ball(b,id,real){
+  const r=D/2,n=b.n,c=n>8?COL[n-8]:n?COL[n]:'#fbfaf4',t=real?((n*67)%360):0;
+  const tx=(s,x)=>`<text y="${s*.36}" text-anchor="middle" font-family="Arial,sans-serif" font-weight="700" font-size="${s}" fill="#111">${x}</text>`;
+  return `<g transform="translate(${b.x} ${b.y})">${real?`<ellipse cx=".22" cy=".3" rx="${r*1.04}" ry="${r*1.04}" fill="#000" opacity=".38" filter="url(#${id}b)"/>`:''}<g transform="rotate(${t})"><circle r="${r}" fill="${n>8?'#fbfaf4':c}"/>${n>8?`<path d="M${-r*.82} ${-r*.57}H${r*.82}A${r} ${r} 0 0 1 ${r*.82} ${r*.57}H${-r*.82}A${r} ${r} 0 0 1 ${-r*.82} ${-r*.57}Z" fill="${c}"/>`:''}${n?`<circle r="${r*.5}" fill="#fbfaf4"/>${tx(n>9?.78:.92,n)}`:''}</g>${real?`<circle r="${r}" fill="url(#${id}s)"/>`:`<circle r="${r-.05}" fill="none" stroke="#0b1a14" stroke-width=".1"/><circle cx="-.4" cy="-.5" r=".17" fill="#fff" opacity=".8"/>`}</g>`;
+}
+function dims(g,u,fs){ // 外部尺寸线
+  const {L,W}=g,o=RAIL,l=(x1,y1,x2,y2)=>`<path d="M${x1} ${y1}L${x2} ${y2}"/>`,t=.8,T=(x,y,s,rot)=>`<text x="${x}" y="${y}" text-anchor="middle" ${rot?`transform="rotate(-90 ${x} ${y})"`:''}>${s}</text>`;
+  const y1=-o-fs*.55,y2=W+o+fs*.55,x1=-o-fs*.55;
+  return `<g stroke="#aeb7ba" stroke-width="${.09*fs/2}" fill="none">${l(0,y1,L,y1)+l(0,y1-t,0,y1+t)+l(L,y1-t,L,y1+t)+l(-o,y2,L+o,y2)+l(-o,y2-t,-o,y2+t)+l(L+o,y2-t,L+o,y2+t)+l(x1,0,x1,W)+l(x1-t,0,x1+t,0)+l(x1-t,W,x1+t,W)}</g><g fill="#f1f3f2" font-family="Barlow,Arial,sans-serif" font-size="${fs}">${T(L/2,y1-fs*.45,`台面 ${L}″ · ${Math.round(L*25.4)} mm`)+T(L/2,y2+fs*1.15,`外框 ${L+2*o}″ × ${W+2*o}″`)+T(x1-fs*.45,W/2,`${W}″ · ${Math.round(W*25.4)} mm`,1)}</g>`;
+}
+function real(g,id){
+  const {L,W}=g,o=RAIL,c=-CW;
+  return `<defs><filter id="${id}b" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation=".28"/></filter><filter id="${id}n" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation=".55"/></filter>
+<filter id="${id}h" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".035 1.1" numOctaves="3" seed="4"/><feColorMatrix values="0 0 0 0 .08  0 0 0 0 .03  0 0 0 0 .01  1.5 0 0 0 -.45"/></filter>
+<filter id="${id}v" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="1.1 .035" numOctaves="3" seed="9"/><feColorMatrix values="0 0 0 0 .08  0 0 0 0 .03  0 0 0 0 .01  1.5 0 0 0 -.45"/></filter>
+<radialGradient id="${id}s" cx=".36" cy=".32" r=".72"><stop offset="0" stop-color="#fff" stop-opacity=".85"/><stop offset=".13" stop-color="#fff" stop-opacity=".22"/><stop offset=".5" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".5"/></radialGradient>
+<radialGradient id="${id}c" gradientUnits="userSpaceOnUse" cx="${L/2}" cy="${W/2}" r="${L*.6}"><stop offset="0" stop-color="#2b8fc4"/><stop offset=".6" stop-color="#1f7db2"/><stop offset="1" stop-color="#14618f"/></radialGradient>
+<radialGradient id="${id}p"><stop offset="0" stop-color="#000"/><stop offset=".8" stop-color="#070808"/><stop offset="1" stop-color="#1b1d1e"/></radialGradient>
+<clipPath id="${id}f"><rect x="${-o}" y="${-o}" width="${L+2*o}" height="${W+2*o}" rx="3"/></clipPath>
+<clipPath id="${id}k"><path d="M${-o} ${-o}L0 0V${W}L${-o} ${W+o}ZM${L+o} ${-o}L${L} 0V${W}L${L+o} ${W+o}Z"/></clipPath></defs>
+<g clip-path="url(#${id}f)"><rect x="${-o}" y="${-o}" width="${L+2*o}" height="${W+2*o}" fill="#5d3420"/><rect x="${-o}" y="${-o}" width="${L+2*o}" height="${W+2*o}" filter="url(#${id}h)"/>
+<g clip-path="url(#${id}k)"><rect x="${-o}" y="${-o}" width="${L+2*o}" height="${W+2*o}" fill="#573020"/><rect x="${-o}" y="${-o}" width="${o+1}" height="${W+2*o}" filter="url(#${id}v)"/><rect x="${L-1}" y="${-o}" width="${o+1}" height="${W+2*o}" filter="url(#${id}v)"/></g>
+<rect x="${-o+.2}" y="${-o+.2}" width="${L+2*o-.4}" height="${W+2*o-.4}" rx="2.8" fill="none" stroke="#a9744e" stroke-width=".3" opacity=".7"/></g>
+${g.pockets.map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="${p[2]+.5}" fill="#26292b" stroke="#4b5053" stroke-width=".12"/>`).join('')}
+<rect x="${c}" y="${c}" width="${L+2*CW}" height="${W+2*CW}" fill="url(#${id}c)"/>
+<g filter="url(#${id}n)" opacity=".5" fill="#021c2c" stroke="#021c2c" stroke-width=".9">${g.cushions.map(p=>`<polygon points="${pt(p)}"/>`).join('')}</g>
+${g.pockets.map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="${p[2]}" fill="url(#${id}p)"/>`).join('')}
+${g.cushions.map(p=>`<polygon points="${pt(p)}" fill="#1a74a6"/><path d="M${p[0]}L${p[1]}" stroke="#6cbbe2" stroke-width=".22"/><path d="M${p[2]}L${p[3]}" stroke="#0b3c59" stroke-width=".2"/>`).join('')}
+${g.sights.map(([x,y,v])=>`<path transform="translate(${x} ${y}) rotate(${v?90:0})" d="M0-.5L.22 0L0 .5L-.22 0Z" fill="#f4f1e6"/>`).join('')}
+<circle cx="${g.footSpot[0]}" cy="${W/2}" r=".3" fill="#0c2a3b"/><circle cx="${g.headSpot[0]}" cy="${W/2}" r=".3" fill="#0c2a3b"/>
+${g.balls.map(b=>ball(b,id,1)).join('')}`;
+}
+function game(g,id,bare){
+  const {L,W}=g,o=RAIL,q=g.balls[0],hx=g.balls[1].x;
+  return `<rect x="${-o}" y="${-o}" width="${L+2*o}" height="${W+2*o}" rx="3" fill="#8a4b24"/><rect x="${-o+.5}" y="${-o+.5}" width="${L+2*o-1}" height="${W+2*o-1}" rx="2.6" fill="none" stroke="#b96d3a" stroke-width=".7"/>
+${g.pockets.map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="${p[2]+.55}" fill="#d9b25a"/>`).join('')}
+<rect x="${-CW}" y="${-CW}" width="${L+2*CW}" height="${W+2*CW}" fill="#1f9d63"/>
+${g.pockets.map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="${p[2]}" fill="#0a0f0c"/>`).join('')}
+${g.cushions.map(p=>`<polygon points="${pt(p)}" fill="#13784a"/><path d="M${p[0]}L${p[1]}" stroke="#58cf97" stroke-width=".3"/>`).join('')}
+${g.sights.map(([x,y,v])=>`<path transform="translate(${x} ${y}) rotate(${v?90:0})" d="M0-.5L.22 0L0 .5L-.22 0Z" fill="#fff"/>`).join('')}
+${bare?'':`<g stroke="#fff" fill="none" stroke-width=".16"><path d="M${L/4} 0V${W}" opacity=".5"/><path d="M${L*.75} 0V${W}M0 ${W/2}H${L}" opacity=".2"/><path d="M${q.x+D/2} ${W/2}H${hx-D*1.5}" stroke-dasharray="1 .8" stroke-width=".22"/><circle cx="${hx-D}" cy="${W/2}" r="${D/2-.06}" stroke-width=".14"/></g>
+<circle cx="${L/4}" cy="${W/2}" r=".32" fill="#fff"/><circle cx="${L*.75}" cy="${W/2}" r=".32" fill="#fff"/>${g.balls.map(b=>ball(b,id,0)).join('')}`}`;
+}
+const NS='xmlns="http://www.w3.org/2000/svg"';
+function svg(k,w){
+  const g=geo(),fs0=st.d?1:0,[ML,MW]=SIZE['9'],o=RAIL; // 视窗固定按 9 ft 算，桌型之间比例尺一致
+  let fs=0,vw=ML+2*o+1;for(let i=0;i<4&&fs0;i++){fs=13*vw/w;vw=ML+2*o+1+fs*3.4}
+  const vh=MW+2*o+1+(fs0?fs*3.6:0),x=g.L/2-vw/2-(fs0?0:0),y=g.W/2-vh/2;
+  const body=k=='real'?real(g,k):game(g,k);
+  return `<svg ${NS} viewBox="${[x,y,vw,vh].map(f).join(' ')}" role="img" aria-label="${k=='real'?'真实球桌':'游戏版'}俯视图，${SIZE[st.s][2]}，${st.g}-ball 摆球">${body}${fs0?dims(g,0,fs):''}</svg>`;
+}
+function zoom(k,w){
+  const g=geo(),c=k=='c',vw=20,x0=c?-6.5:g.L/2-10,y0=c?-6.5:-6.5,vh=c?20:20,fs=14*vw/w,a=g.a,m=g.L/2;
+  const T=(x,y,s,an='start')=>`<text x="${f(x)}" y="${f(y)}" text-anchor="${an}">${s}</text>`;
+  const arc=(x,y,r,a1,a2)=>`<path d="M${f(x+r*Math.cos(a1*R))} ${f(y+r*Math.sin(a1*R))}A${r} ${r} 0 0 0 ${f(x+r*Math.cos(a2*R))} ${f(y+r*Math.sin(a2*R))}"/>`;
+  let lines,txt;
+  if(c){const s=SHELF/Math.SQRT2;
+    lines=`<path d="M${a} 0L0 ${a}" stroke-dasharray=".35 .25"/><path d="M${a/2} ${a/2}L${a/2-s} ${a/2-s}" stroke="#ffd84d" stroke-width=".16"/>${arc(a,0,1.5,0,-CUT)}`;
+    txt=T(a+1.8,-.55,'142°')+T(3.4,3.1,`corner 袋口 ${CM}″`)+T(3.4,3.1+fs*1.35,`<tspan fill="#ffd84d">shelf ${SHELF}″</tspan>`)+`<circle cx="6.2" cy="9.6" r="${D/2}" fill="#fbfaf4"/>`+T(7.8,9.6+fs*.35,`球 ⌀${D}″`);
+  }else{
+    lines=`<path d="M${m-2.5} 0H${m+2.5}" stroke-dasharray=".35 .25"/><path d="M${m-2.5} 1V1.6H${m+2.5}V1"/>${arc(m+2.5,0,1.5,0,-SCUT)}`;
+    txt=T(m+4.3,-.55,'104°')+T(m,1.8+fs*1.1,`side 袋口 ${SM}″`,'middle')+`<circle cx="${m-1.6}" cy="9.6" r="${D/2}" fill="#fbfaf4"/>`+T(m,9.6+fs*.35,`球 ⌀${D}″`);
+  }
+  return `<svg ${NS} viewBox="${x0} ${y0} ${vw} ${vh}" role="img" aria-label="${c?'角袋':'中袋'}放大图">${game(g,'z'+k,1)}<g stroke="#fff" stroke-width=".11" fill="none">${lines}</g><g fill="#fff" font-family="Barlow,Arial,sans-serif" font-weight="600" font-size="${f(fs)}">${txt}</g></svg>`;
+}
+const OPT=[['g','玩法',[['9','9-ball'],['8','8-ball']]],['s','桌型',[['9','9 ft'],['8','8 ft'],['h','8 ft 家用']]],['r','9-ball 摆法',[['new','9 号在 foot spot（WPA 2025）'],['old','1 号在 foot spot（传统 / APA）']]],['d','标注',[[1,'显示'],[0,'隐藏']]]];
+function draw(){
+  $('bar').innerHTML=OPT.filter(o=>o[0]!='r'||st.g=='9').map(([k,n,v])=>`<fieldset><legend>${n}</legend>${v.map(([a,b])=>`<button id="o-${k}-${a}" data-k="${k}" data-v="${a}" aria-pressed="${st[k]==a}">${b}</button>`).join('')}</fieldset>`).join('');
+  plots();
+  const [L,W]=SIZE[st.s];
+  $('ratios').innerHTML=[['2 : 1',`台面长宽比（${L}″ × ${W}″）`],[(D/W*100).toFixed(2)+'%','球直径 ÷ 台面宽'],[(CM/D).toFixed(2)+'×','角袋口 ÷ 球直径'],[(SM/D).toFixed(2)+'×','中袋口 ÷ 球直径']].map(([a,b])=>`<div><b>${a}</b><span>${b}</span></div>`).join('');
+  $('spec').innerHTML=[['台面（nose 到 nose）',`${L}″ × ${W}″`,st.s=='h'?'家用常见尺寸，不属于 WPA 规格':'9 ft：100″ × 50″；8 ft：92″ × 46″（+⅛″）'],['球直径',`${D}″（57.15 mm）`,'2¼″（+.005″）'],['角袋口',`${CM}″`,'4.5–4.625″'],['中袋口',`${SM}″`,'5–5.125″'],['袋口切角',`角袋 ${CUT}°，中袋 ${SCUT}°`,'142°、104°（+1°）'],['shelf',`角袋 ${SHELF}″，中袋 ${SSHELF}″`,'角袋 1–2¼″，中袋 0–⅜″'],['rail 总宽（含 cushion）',`${RAIL}″`,'4–7½″'],['cushion 宽',`${CW}″`,'1⅞–2″'],['sights（颗星）',`18 颗，间距 ${L/8}″，距 nose 3 11⁄16″`,'18 颗；9 ft 间距 12½″，8 ft 间距 11½″；距 nose 3 11⁄16″']].map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('');
+}
+function plots(){for(const k of['real','game'])$(k).innerHTML=svg(k,$(k).clientWidth||900);$('zc').innerHTML=zoom('c',$('zc').clientWidth||500);$('zs').innerHTML=zoom('s',$('zs').clientWidth||500)}
+$('bar').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const k=b.dataset.k;st[k]=k=='d'?+b.dataset.v:b.dataset.v;draw();$(b.id)?.focus()});
+async function copy(b,s){const t=b.dataset.t||(b.dataset.t=b.textContent);try{await navigator.clipboard.writeText(s);b.textContent='已复制'}catch{b.textContent='复制被浏览器拒绝'}setTimeout(()=>b.textContent=t,1600)}
+$('cp-real').onclick=e=>copy(e.currentTarget,svg('real',1200));
+$('cp-game').onclick=e=>copy(e.currentTarget,svg('game',1200));
+$('cp-json').onclick=e=>{const g=geo();copy(e.currentTarget,JSON.stringify({unit:'inch',origin:'top-left cushion-nose corner, x right, y down',table:SIZE[st.s][2],length:g.L,width:g.W,ballDiameter:D,cornerMouth:CM,sideMouth:SM,cornerCutDeg:CUT,sideCutDeg:SCUT,cornerShelf:SHELF,sideShelf:SSHELF,railWidth:RAIL,cushionWidth:CW,headSpot:g.headSpot,footSpot:g.footSpot,cushions:g.cushions,pockets:g.pockets.map(([x,y,r])=>({x,y,r})),sights:g.sights.map(([x,y])=>[x,y]),balls:g.balls},null,1))};
+draw();
+let lw=innerWidth;addEventListener('resize',()=>{if(innerWidth!=lw){lw=innerWidth;plots()}});
+window.__geo=geo;window.__st=st;
+}
+</script></body></html>

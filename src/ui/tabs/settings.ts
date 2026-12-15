@@ -13,6 +13,16 @@ export function initSettingsTab(root: HTMLElement) {
   root.innerHTML = `
     <h3>Table</h3>
     ${radios('setTable', Object.entries(TABLE_SPECS).map(([k, v]) => [k, v.name]))}
+    <h3>Cloth</h3>
+    ${radios('setCloth', [
+      ['green', 'Green'],
+      ['blue', 'Blue'],
+    ])}
+    <h3>9-ball rack</h3>
+    ${radios('setNineRack', [
+      ['traditional', 'Traditional (APA): 1 on the foot spot, 9 in the centre'],
+      ['wpa2025', 'WPA 2025: 9 on the foot spot'],
+    ])}
     <h3>Cloth grid</h3>
     ${radios('setGrid', [
       ['off', 'Off'],
@@ -79,6 +89,15 @@ export function initSettingsTab(root: HTMLElement) {
     s().grid = v as Settings['grid'];
     changed();
   });
+  onRadio('setCloth', (v) => {
+    s().cloth = v as Settings['cloth'];
+    changed();
+  });
+  onRadio('setNineRack', (v) => {
+    s().nineRack = v as Settings['nineRack'];
+    changed();
+    if (st.layoutSet === 'nineBreak') C.runGenerator({ set: 'nineBreak' });
+  });
   onRadio('cueStyle', (v) => {
     s().cueStyle = v as Settings['cueStyle'];
     changed();
@@ -113,6 +132,8 @@ export function initSettingsTab(root: HTMLElement) {
   function sync() {
     setRadio('setTable', s().tableKey);
     setRadio('setGrid', s().grid);
+    setRadio('setCloth', s().cloth);
+    setRadio('setNineRack', s().nineRack);
     setRadio('cueStyle', s().cueStyle);
     setRadio('setRules', s().rules);
     setRadio('setPlayers', String(s().players));

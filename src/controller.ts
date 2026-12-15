@@ -76,7 +76,7 @@ export function orientAt(id: number, t: number | null): Quat {
 /** Ball decorations for a moment of the shot (null = set-up). */
 export function look(t: number | null): Partial<Overlay> {
   const s = st.settings;
-  const o: Partial<Overlay> = { grid: s.grid, firstContactOnly: s.firstContactOnly, cueStyle: s.cueStyle, cueOrient: DEFAULT_CUE_ORIENT };
+  const o: Partial<Overlay> = { grid: s.grid, cloth: s.cloth, firstContactOnly: s.firstContactOnly, cueStyle: s.cueStyle, cueOrient: DEFAULT_CUE_ORIENT };
   const p = st.prediction;
   if (t != null && p && s.rotatingMarks) o.cueOrient = orientAt(0, t);
   if (s.rotateObjects) o.orientOf = (id) => orientAt(id, t);
@@ -634,7 +634,7 @@ export function runGenerator(opts: { set?: GenSet; mode?: GenMode; seed?: number
   if (opts.count !== undefined) st.gen.count = opts.count;
   st.gen.seed = opts.seed ?? Math.floor(Math.random() * 1e6);
   const locked = st.balls.filter((b) => b.locked);
-  const g = generate(st.table, st.params, st.gen.set, st.gen.mode, st.gen.seed, locked, { count: st.gen.count });
+  const g = generate(st.table, st.params, st.gen.set, st.gen.mode, st.gen.seed, locked, { count: st.gen.count, nineRack: st.settings.nineRack });
   st.gen.note = g.note;
   saveJSON(KEYS.gen, { set: st.gen.set, mode: st.gen.mode, count: st.gen.count });
   st.target = g.target ?? null;

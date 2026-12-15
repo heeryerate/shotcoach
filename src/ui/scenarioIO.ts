@@ -16,7 +16,10 @@ export function applyScenario(s: Scenario) {
     emit('params');
     emit('presets');
   }
-  C.setLayout(s.balls);
+  // keep every ball on the cloth (links made on a larger table)
+  const r = st.params.R;
+  const balls = s.balls.map((b) => ({ ...b, x: Math.min(st.table.L - r, Math.max(r, b.x)), y: Math.min(st.table.W - r, Math.max(r, b.y)) }));
+  C.setLayout(balls);
   C.setShot(s.shot);
   emit('target');
 }

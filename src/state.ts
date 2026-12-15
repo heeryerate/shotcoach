@@ -4,7 +4,7 @@ import type { SimResult } from './physics/simulate';
 import { makeTable, TABLE_SPECS, type PocketId, type Table } from './physics/table';
 import type { BallCount, GenMode, GenSet } from './generator';
 import type { CueStyle } from './render';
-import { DEFAULT_SHOT, type BallPlacement } from './scenario';
+import { DEFAULT_SHOT, type BallPlacement, type NineRack } from './scenario';
 import type { OrientationTrack } from './physics/orientation';
 import type { PotOption } from './physics/analysis';
 import type { CueBlock } from './physics/cue';
@@ -22,6 +22,10 @@ export interface Settings {
   grid: GridStyle;
   /** preview only the cue ball's path up to the first ball it touches */
   firstContactOnly: boolean;
+  /** cloth colour: green (reference "game" images) or blue (reference "real" images) */
+  cloth: 'green' | 'blue';
+  /** 9-ball rack: traditional / APA (1 on the foot spot) or WPA 2025 (9 on the foot spot) */
+  nineRack: NineRack;
   playback: number;
   /** numbers and stripes turn with the balls */
   rotateObjects: boolean;
@@ -44,13 +48,15 @@ export const DEFAULT_SETTINGS: Settings = {
   spinArrows: true,
   grid: 'off',
   firstContactOnly: false,
+  cloth: 'green',
+  nineRack: 'traditional',
   playback: 1,
   rotateObjects: true,
   keepPotLine: true,
   rules: 'auto',
   players: 1,
   jumpFoul: false,
-  settingsVersion: 4,
+  settingsVersion: 5,
 };
 
 export interface State {

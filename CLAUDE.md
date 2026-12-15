@@ -13,6 +13,8 @@ Target: web first, then iOS via Capacitor. See README.md for features/roadmap.
 - `src/physics/` is pure (no DOM) and unit-tested. Units are SI; table origin is the
   bottom-left cushion-nose corner, y up. `simulate()` is event-driven: never add a fixed time step.
 - `Shot.tipX/tipY` are fractions of R; +tipX = right english, +tipY = follow.
+- Table geometry comes from `references/pool-table-reference`. `tests/table.test.ts` checks `makeTable` against its
+  `geometry/*.json`. Balls and pockets never scale between tables.
 - `src/render.ts` `View` maps world↔screen and auto-rotates to portrait on tall screens.
 - `src/state.ts` holds state, a topic event bus (`on`/`emit`) and localStorage keys. `src/controller.ts` owns the
   sim, the table canvas, pointer input and every action. UI widgets live in `src/ui/` (top bar, HUD, menu tabs)

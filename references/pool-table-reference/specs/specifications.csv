@@ -1,0 +1,27 @@
+﻿item,value_used,unit,value_mm,allowed_or_nominal,status
+Playing surface length 9 ft,100,inch,2540.00,100 (+1/8),WPA
+Playing surface width 9 ft,50,inch,1270.00,50 (+1/8),WPA
+Playing surface length 8 ft,92,inch,2336.80,92 (+1/8),WPA
+Playing surface width 8 ft,46,inch,1168.40,46 (+1/8),WPA
+Playing surface length 8 ft home,88,inch,2235.20,,not WPA; common home size
+Playing surface width 8 ft home,44,inch,1117.60,,not WPA; common home size
+Ball diameter,2.25,inch,57.15,2 1/4 (+.005),WPA
+Corner pocket mouth,4.5,inch,114.30,4.5 to 4.625,WPA
+Side pocket mouth,5,inch,127.00,5 to 5.125,WPA
+Corner shelf,1.5,inch,38.10,1 to 2 1/4,chosen within WPA range
+Side shelf,0.1875,inch,4.76,0 to 3/8,chosen within WPA range
+Rail width incl. cushion,6,inch,152.40,4 to 7 1/2,chosen within WPA range
+Cushion width,2,inch,50.80,1 7/8 to 2,chosen within WPA range
+Cushion nose height,1.42875,inch,36.29,62.5% to 64.5% of ball diameter,63.5% of ball diameter
+Sight centre to nose,3.6875,inch,93.66,3 11/16,WPA
+Sight spacing 9 ft,12.5,inch,317.50,12 1/2,WPA
+Sight spacing 8 ft,11.5,inch,292.10,11 1/2,WPA
+Sight spacing 8 ft home,11,inch,279.40,,length / 8
+Corner drop radius,2.4,inch,60.96,not specified,drawing choice
+Side drop radius,2.25,inch,57.15,not specified,drawing choice
+Corner cut angle,142,degree,,142 (+1),WPA
+Side cut angle,104,degree,,104 (+1),WPA
+Sight count,18,count,,"18, or 17 plus name plate",WPA
+Ball weight,,oz,,5 1/2 to 6 (156 to 170 g),WPA; not used in drawings
+Bed height from floor,,inch,,29 1/4 to 31,WPA; not used in drawings
+Pocket back draft,,degree,,12 to 15,WPA; not used in drawings

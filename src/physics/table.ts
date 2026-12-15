@@ -30,6 +30,9 @@ export type PocketId = 'BL' | 'BS' | 'BR' | 'TL' | 'TS' | 'TR';
 
 export interface TableSpec {
   name: string;
+  /** 'WPA' tournament spec, or a common home size */
+  standard: 'WPA' | 'home';
+  /** playing surface, nose to nose (m) */
   length: number;
   width: number;
   /** distance between the corner jaw tips (m) */
@@ -38,7 +41,23 @@ export interface TableSpec {
   /** angle between cushion face and jaw face, degrees */
   cornerJawAngle: number;
   sideJawAngle: number;
-  jawDepth: number;
+  /** cushion width (nose to back) and full rail width including it (m) */
+  cushionWidth: number;
+  railWidth: number;
+  /** sight (diamond) centre distance from the cushion nose (m) */
+  sightOffset: number;
+  /** shelf: mouth line (corner: its midpoint, along 45°) to the edge of the drop hole (m) */
+  cornerShelf: number;
+  sideShelf: number;
+  /** drop hole radius (m): a ball whose centre passes over it falls */
+  cornerDrop: number;
+  sideDrop: number;
+}
+
+/** One cushion: nose edge (from the jaw tip at one end to the other) and its back edge. */
+export interface CushionShape {
+  nose: [Vec2, Vec2];
+  back: [Vec2, Vec2];
 }
 
 export interface Table {
@@ -49,41 +68,34 @@ export interface Table {
   /** jaw tips act as point cushions */
   tips: Vec2[];
   pockets: Pocket[];
+  /** cushion outlines for drawing */
+  cushions: CushionShape[];
 }
 
 const IN = 0.0254;
 
+/**
+ * Tables from references/pool-table-reference (WPA equipment specs): balls and
+ * pockets are the same on every table; only the playing surface changes.
+ */
+const common = {
+  cornerMouth: 4.5 * IN,
+  sideMouth: 5.0 * IN,
+  cornerJawAngle: 142,
+  sideJawAngle: 104,
+  cushionWidth: 2 * IN,
+  railWidth: 6 * IN,
+  sightOffset: 3.6875 * IN,
+  cornerShelf: 1.5 * IN,
+  sideShelf: 0.1875 * IN,
+  cornerDrop: 2.4 * IN,
+  sideDrop: 2.25 * IN,
+};
+
 export const TABLE_SPECS: Record<string, TableSpec> = {
-  '9ft': {
-    name: '9 ft tournament (100" × 50")',
-    length: 100 * IN,
-    width: 50 * IN,
-    cornerMouth: 4.5 * IN,
-    sideMouth: 5.0 * IN,
-    cornerJawAngle: 142,
-    sideJawAngle: 104,
-    jawDepth: 0.05,
-  },
-  '8ft': {
-    name: '8 ft (88" × 44")',
-    length: 88 * IN,
-    width: 44 * IN,
-    cornerMouth: 4.625 * IN,
-    sideMouth: 5.125 * IN,
-    cornerJawAngle: 142,
-    sideJawAngle: 104,
-    jawDepth: 0.05,
-  },
-  '7ft': {
-    name: '7 ft bar box (78" × 39")',
-    length: 78 * IN,
-    width: 39 * IN,
-    cornerMouth: 4.75 * IN,
-    sideMouth: 5.25 * IN,
-    cornerJawAngle: 142,
-    sideJawAngle: 104,
-    jawDepth: 0.05,
-  },
+  '9ft': { name: '9 ft tournament: 100″ × 50″ (WPA)', standard: 'WPA', length: 100 * IN, width: 50 * IN, ...common },
+  '8ft': { name: '8 ft: 92″ × 46″ (WPA)', standard: 'WPA', length: 92 * IN, width: 46 * IN, ...common },
+  '8ft-home': { name: '8 ft home: 88″ × 44″', standard: 'home', length: 88 * IN, width: 44 * IN, ...common },
 };
 
 const sub = (a: Vec2, b: Vec2): Vec2 => ({ x: a.x - b.x, y: a.y - b.y });
@@ -152,8 +164,10 @@ export function makeTable(spec: TableSpec = TABLE_SPECS['9ft']): Table {
     center: Vec2,
     radius: number,
   ) => {
-    const endA = jawEnd(tipA, awayA, outA, angle, spec.jawDepth);
-    const endB = jawEnd(tipB, awayB, outB, angle, spec.jawDepth);
+    // jaw face runs from the nose tip to the back of the cushion
+    const depth = spec.cushionWidth / Math.sin(((180 - angle) * Math.PI) / 180);
+    const endA = jawEnd(tipA, awayA, outA, angle, depth);
+    const endB = jawEnd(tipB, awayB, outB, angle, depth);
     const mouthMid = mul(add(tipA, tipB), 0.5);
     segments.push(segment(tipA, endA, mouthMid));
     segments.push(segment(tipB, endB, mouthMid));
@@ -161,10 +175,12 @@ export function makeTable(spec: TableSpec = TABLE_SPECS['9ft']): Table {
     pockets.push({ id, center, radius, mouth: [tipA, tipB], jawEnds: [endA, endB] });
   };
 
-  const co = 0.012; // corner capture circle offset behind the corner (per axis)
-  const cr = 0.065;
-  const so = 0.03; // side capture circle offset behind the nose line
-  const sr = 0.045;
+  // drop holes: the edge is one shelf behind the mouth line
+  // the mouth midpoint is mouth/2 from the corner along 45°; the hole edge is a shelf further in toward the corner
+  const co = (spec.cornerDrop - (spec.cornerMouth / 2 - spec.cornerShelf)) / Math.SQRT2; // per axis, behind the corner
+  const cr = spec.cornerDrop;
+  const so = spec.sideShelf + spec.sideDrop; // behind the nose line
+  const sr = spec.sideDrop;
   const X = { x: 1, y: 0 };
   const Y = { x: 0, y: 1 };
   const nX = { x: -1, y: 0 };
@@ -177,7 +193,16 @@ export function makeTable(spec: TableSpec = TABLE_SPECS['9ft']): Table {
   addPocket('BS', { x: L / 2 - hs, y: 0 }, nX, nY, { x: L / 2 + hs, y: 0 }, X, nY, spec.sideJawAngle, { x: L / 2, y: -so }, sr);
   addPocket('TS', { x: L / 2 - hs, y: W }, nX, Y, { x: L / 2 + hs, y: W }, X, Y, spec.sideJawAngle, { x: L / 2, y: W + so }, sr);
 
-  return { spec, L, W, segments, tips, pockets };
+  // cushion outlines: nose between jaw tips, back between the jaw ends
+  const key = (q: Vec2) => `${q.x.toFixed(6)},${q.y.toFixed(6)}`;
+  const endOf = new Map<string, Vec2>();
+  for (const p of pockets) {
+    endOf.set(key(p.mouth[0]), p.jawEnds[0]);
+    endOf.set(key(p.mouth[1]), p.jawEnds[1]);
+  }
+  const cushions: CushionShape[] = rails.map(([a, b]) => ({ nose: [a, b], back: [endOf.get(key(a))!, endOf.get(key(b))!] }));
+
+  return { spec, L, W, segments, tips, pockets, cushions };
 }
 
 export const POCKET_NAMES: Record<PocketId, string> = {

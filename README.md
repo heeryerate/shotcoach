@@ -35,7 +35,7 @@ All constants live in `params.ts` and are editable in the app
 (Physics panel) — real tables differ mainly in cloth speed, ball cleanliness
 (throw) and cushions, so calibration matters more than model choice.
 
-## App (v0.8)
+## App (v0.9)
 
 **Main screen**: the table plus a right-hand panel:
 - **Tip**: tap one of the 25 presets (centre plus 3 rings × 8 directions) or drag to any point. Double-tap to centre.
@@ -64,8 +64,25 @@ numbers. **Continue** applies the penalty (ball in hand in Move mode, a fouled 9
   early, wrong-pocket, fouled or off-table 8 loses;
 - balls off the table are spotted on the foot spot.
 
+**Tables** follow `references/pool-table-reference` (WPA equipment specs):
+
+| Table | Playing surface | Standard |
+|---|---|---|
+| 9 ft tournament | 100″ × 50″ | WPA |
+| 8 ft | 92″ × 46″ | WPA |
+| 8 ft home | 88″ × 44″ | common home size |
+
+Ball (2¼″) and pockets are the same on every table:
+- corner mouth 4.5″ with a 142° cut and a 1.5″ shelf, drop radius 2.4″;
+- side mouth 5″ with a 104° cut and a 3/16″ shelf, drop radius 2.25″;
+- 2″ cushions, 6″ rails, sights 3 11/16″ from the nose.
+
+Only the playing surface changes between tables. A ball drops when its centre passes over the drop hole.
+The drawing follows the reference images: gold-rimmed holes, cushions cut at the jaw angles, diamond sights, and a green
+or blue cloth. 9-ball racks can be traditional (APA: the 1 on the foot spot) or WPA 2025 (the 9 on the foot spot).
+
 Settings (all radio lists and checkboxes):
-- table size and cloth grid (Off / Diamond / Diagonal / Both);
+- table, cloth colour, 9-ball rack, and cloth grid (Off / Diamond / Diagonal / Both);
 - cue ball style;
 - "only show the cue ball's path to the first ball it touches";
 - spin indicators and keep pot line;

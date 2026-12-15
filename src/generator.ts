@@ -9,7 +9,7 @@ import type { PhysicsParams } from './physics/params';
 import { BLOCKER_ID, simulate } from './physics/simulate';
 import { CUE_CHECK_MIN_ELEV, stickHits } from './physics/cue';
 import type { PocketId, Table } from './physics/table';
-import { eightBallRack, mulberry32, nineBallRack, randomLayout, type BallPlacement } from './scenario';
+import { eightBallRack, mulberry32, nineBallRack, randomLayout, type BallPlacement, type NineRack } from './scenario';
 
 export type GenSet = 'two' | 'three' | 'eightBreak' | 'eightRandom' | 'nineBreak' | 'nineRandom';
 export type GenMode = 'all' | 'snooker' | 'safety' | 'position' | 'backSnooker';
@@ -219,6 +219,8 @@ export interface GenOptions {
   maxAttempts?: number;
   /** object balls for 8/9-ball random (the 8/9 is always one of them) */
   count?: BallCount;
+  /** 9-ball rack style */
+  nineRack?: NineRack;
 }
 
 /** Ball ids for a set: 8/9-ball random keep the 8 (9) and a seeded pick of the rest. */
@@ -255,7 +257,7 @@ export function generate(
 ): GenResult {
   const R = P.R;
   if (set === 'eightBreak' || set === 'nineBreak') {
-    const balls = set === 'nineBreak' ? nineBallRack(table, R, seed) : eightBallRack(table, R, seed);
+    const balls = set === 'nineBreak' ? nineBallRack(table, R, seed, opts.nineRack) : eightBallRack(table, R, seed);
     const cue = balls[0];
     const head = balls.slice(1).reduce((a, b) => (b.x < a.x ? b : a));
     return { balls, aimDeg: deg(Math.atan2(head.y - cue.y, head.x - cue.x)), speed: 8, note: 'Break: aimed at the head ball.', satisfied: true };
