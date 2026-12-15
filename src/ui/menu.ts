@@ -36,7 +36,7 @@ export function initMenu() {
     if (e.key === 'Escape') close();
   });
 
-  initGeneratorTab($('tabGenerator'), close);
+  initGeneratorTab($('tabGenerator'));
   initCalibrationTab($('tabCalibration'));
   initSettingsTab($('tabSettings'));
   const saved = localStorage.getItem('shotcoach.tab');

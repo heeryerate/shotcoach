@@ -10,14 +10,18 @@ export function initTopbar(openMenu: () => void) {
   $('modeAim').addEventListener('click', () => C.setMode('aim'));
   $('modeEdit').addEventListener('click', () => C.setMode('edit'));
   $('shootBtn').addEventListener('click', () => C.shoot());
+  $('resetBtn').addEventListener('click', () => C.resetToStart());
   $('undoBtn').addEventListener('click', () => C.undo());
   $('redoBtn').addEventListener('click', () => C.redo());
   const syncHistory = () => {
+    $<HTMLButtonElement>('resetBtn').disabled = !C.canReset();
     $<HTMLButtonElement>('undoBtn').disabled = !C.canUndo();
     $<HTMLButtonElement>('redoBtn').disabled = !C.canRedo();
+    // a blocked cue: Shoot stays tappable (it explains why) but looks off
+    $('shootBtn').classList.toggle('blocked', st.phase === 'setup' && st.cueBlock?.blockedBy != null);
   };
   on((t) => {
-    if (t === 'history' || t === 'phase') syncHistory();
+    if (t === 'history' || t === 'phase' || t === 'sim') syncHistory();
   });
   syncHistory();
   $('nextBtn').addEventListener('click', () => C.next());

@@ -1,8 +1,8 @@
 import * as C from '../../controller';
 import { GEN_MODES, GEN_SETS, type BallCount } from '../../generator';
-import { KEYS, on, saveJSON, st } from '../../state';
+import { on, st } from '../../state';
 
-export function initGeneratorTab(root: HTMLElement, closeMenu: () => void) {
+export function initGeneratorTab(root: HTMLElement) {
   root.innerHTML = `
     <h3>Layout</h3>
     <div class="tiles" id="genSets">
@@ -35,13 +35,11 @@ export function initGeneratorTab(root: HTMLElement, closeMenu: () => void) {
   q('#genSets').addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-set]');
     if (!b) return;
+    // the menu stays open so the mode / ball count can be picked next
     busy(() => C.runGenerator({ set: b.dataset.set as never }));
-    closeMenu();
   });
   q('#genModes').addEventListener('change', (e) => {
-    st.gen.mode = (e.target as HTMLInputElement).value as never;
-    saveJSON(KEYS.gen, { set: st.gen.set, mode: st.gen.mode, count: st.gen.count });
-    sync();
+    busy(() => C.runGenerator({ mode: (e.target as HTMLInputElement).value as never }));
   });
   count.addEventListener('change', () => {
     const v: BallCount = count.value === 'random' ? 'random' : parseInt(count.value);

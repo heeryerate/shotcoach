@@ -7,8 +7,10 @@
 export const TIP_RINGS = [0.15, 0.3, 0.45];
 /** Drag limit: beyond this the tip would miscue. */
 export const TIP_MAX = 0.6;
-/** Tap within this distance of a preset to snap to it. */
+/** Tap within this distance of a preset to snap to it (tip units; the picker passes a pixel-based one). */
 export const SNAP_RADIUS = 0.06;
+/** The picker shows the playable zone, not the whole face: its edge is this tip offset (the miscue limit). */
+export const TIP_VIEW = TIP_MAX;
 export const ELEV_MAX = 90;
 
 /** Centre plus 3 rings x 8 directions (E, NE, N, ... SE). */
@@ -32,9 +34,9 @@ export function clampTip(x: number, y: number, elevDeg: number): [number, number
 }
 
 /** Nearest allowed preset within SNAP_RADIUS, else the point itself. */
-export function snapTip(x: number, y: number, elevDeg = 0): [number, number] {
+export function snapTip(x: number, y: number, elevDeg = 0, radius = SNAP_RADIUS): [number, number] {
   let best: [number, number] | null = null;
-  let bd = SNAP_RADIUS;
+  let bd = radius;
   for (const p of TIP_PRESETS) {
     if (elevDeg > 0 && p[1] < 0) continue;
     const d = Math.hypot(p[0] - x, p[1] - y);

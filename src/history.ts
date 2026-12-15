@@ -50,3 +50,10 @@ export function redo(h: History): Snapshot | null {
   h.index++;
   return copy(h.states[h.index]);
 }
+
+/** Back to the first state (the layout as dealt); later states stay available to Redo. */
+export function toStart(h: History): Snapshot | null {
+  if (!canUndo(h)) return null;
+  h.index = 0;
+  return copy(h.states[0]);
+}

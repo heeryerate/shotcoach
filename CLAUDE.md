@@ -25,7 +25,9 @@ Target: web first, then iOS via Capacitor. See README.md for features/roadmap.
   A ball whose bottom is above the rail top at a cushion is removed with an `offTable` event.
 - Play continues: `finishShot` (controller) commits the final positions to `st.balls` and to the pure undo/redo
   stack in `src/history.ts`. `setLayout` resets that stack.
-- Generator: id 16 (`BLOCKER_ID`) is the grey "B" safety blocker. It is never a target. Modes apply to 2-/3-ball only,
+- Generator: id 16 (`BLOCKER_ID`, defined in `simulate.ts`) is the fake "B" blocker. It is an immovable post, and only
+  the `blockerHits` ids collide with it (default: the lowest-numbered object ball). It is never a target.
+  `src/physics/cue.ts` checks whether the cue stick hits a ball, and the controller refuses blocked shots. Modes apply to 2-/3-ball only,
   and `setIds` picks the ball subset for 8-/9-ball random.
 - `src/tip.ts`: tip presets, snapping and clamping. An elevated cue (elevDeg > 0) forces tipY ≥ 0, enforced in `setShot`.
 - Pot lock (`st.potLock`): after the user picks a target and pocket, stroke changes re-solve the aim in `runSim` when

@@ -50,7 +50,7 @@ window.addEventListener('keydown', (e) => {
   else if ((e.metaKey || e.ctrlKey) && (e.key === 'z' || e.key === 'Z')) e.shiftKey ? C.redo() : C.undo();
   else if ((e.metaKey || e.ctrlKey) && (e.key === 'y' || e.key === 'Y')) C.redo();
   else if (e.key === ' ') C.shoot();
-  else if (e.key === 'r' || e.key === 'R') C.undo();
+  else if (e.key === 'r' || e.key === 'R') C.resetToStart();
   else if (e.key === 'n' || e.key === 'N') C.next();
   else if (e.key === 'a' || e.key === 'A') C.setMode('aim');
   else if (e.key === 'm' || e.key === 'M') C.setMode('edit');

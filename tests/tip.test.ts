@@ -14,6 +14,11 @@ describe('tip presets', () => {
     expect(snapTip(0.22, 0.05)).toEqual([0.22, 0.05]);
   });
 
+  it('a wider snap radius (the zoomed picker) reaches a preset from further away', () => {
+    expect(snapTip(0.22, 0.05)).toEqual([0.22, 0.05]);
+    expect(snapTip(0.26, 0.04, 0, 0.09)).toEqual([0.3, 0]);
+  });
+
   it('never snaps to a draw preset with an elevated cue', () => {
     const [, y] = snapTip(0, -0.3, 20);
     expect(y).toBeGreaterThanOrEqual(0);

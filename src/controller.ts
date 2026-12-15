@@ -6,13 +6,15 @@ import { pocketTarget, pottablePockets, solveAim } from './physics/analysis';
 import { makeBall, type Ball } from './physics/ball';
 import type { Shot } from './physics/collisions';
 import { buildTrack, omegaAt, orientationAt, type Quat } from './physics/orientation';
-import { simulate } from './physics/simulate';
+import { BLOCKER_ID, simulate } from './physics/simulate';
 import { makeTable, POCKET_NAMES, TABLE_SPECS, type PocketId } from './physics/table';
 import { clampElev, clampTip } from './tip';
 import { generate, type BallCount, type GenMode, type GenSet } from './generator';
 import { DEFAULT_CUE_ORIENT, drawScene, OBJ_ORIENT, View, type Overlay } from './render';
 import { DEFAULT_SHOT, headSpot, toHash, toJSON, type BallPlacement, type Scenario } from './scenario';
 import * as H from './history';
+import { cueObstruction } from './physics/cue';
+import { MID_SPEED } from './power';
 import { diffFromDefault } from './physicsPresets';
 import { emit, KEYS, saveJSON, st } from './state';
 
@@ -128,6 +130,7 @@ function paintTable() {
       ...targetOverlay(),
       prediction: st.prediction,
       showCue: st.mode === 'aim' ? st.shot : null,
+      cueBlocked: st.cueBlock?.blockedBy != null,
       selected: st.mode === 'edit' ? st.selected : null,
     });
   } else {
@@ -153,6 +156,9 @@ function runSim() {
     resolvePotLine();
   }
   st.tracks = new Map();
+  const wasBlocked = st.cueBlock?.blockedBy != null;
+  st.cueBlock = st.balls.some((b) => b.id === 0) ? cueObstruction(st.balls, 0, st.shot, st.params) : null;
+  if (st.cueBlock?.blockedBy != null && !wasBlocked) toast(cueBlockedMsg(st.cueBlock.blockedBy, st.cueBlock.minElevDeg));
   st.prediction = st.balls.some((b) => b.id === 0) ? simulate(st.table, toBalls(st.balls), 0, st.shot, st.params) : null;
   emit('sim');
   persist();
@@ -286,6 +292,11 @@ export function shoot() {
   if (st.phase === 'animating') return finishShot(); // second press: skip to the end
   if (!st.prediction) runSim();
   if (!st.prediction) return;
+  const blk = st.cueBlock;
+  if (blk?.blockedBy != null) {
+    toast(cueBlockedMsg(blk.blockedBy, blk.minElevDeg));
+    return;
+  }
   H.touch(hist, snapshot()); // keep edits made since the last shot
   st.phase = 'animating';
   st.animT = 0;
@@ -307,6 +318,14 @@ export function shoot() {
   };
   cancelAnimationFrame(raf);
   raf = requestAnimationFrame(step);
+}
+
+export function cueBlockedMsg(id: number, minElev: number | null) {
+  const who = id === 0 ? 'cue ball' : id === BLOCKER_ID ? 'B' : `${id}-ball`;
+  if (minElev == null) return `Cue hits the ${who}: no clear stroke from here`;
+  return st.shot.elevDeg > 0 && st.shot.elevDeg >= minElev
+    ? `Cue hits the ${who}: hit higher on the cue ball`
+    : `Cue hits the ${who}: raise elevation to ≥ ${minElev}°`;
 }
 
 /** The shot is over: the balls stay where they stopped and play continues from there. */
@@ -335,7 +354,10 @@ function finishShot() {
   st.potOptions = null;
   st.potLock = null;
   st.phase = 'setup';
+  // fresh stroke for the next shot: centre tip, level cue, middle power (aim kept)
+  st.shot = { ...st.shot, tipX: 0, tipY: 0, elevDeg: 0, speed: MID_SPEED };
   H.commit(hist, snapshot());
+  emit('shot');
   emit('phase');
   emit('layout');
   emit('target');
@@ -362,6 +384,7 @@ export function backToSetup() {
 const hist: H.History = H.newHistory({ balls: [], shot: { ...DEFAULT_SHOT } });
 const snapshot = (): H.Snapshot => ({ balls: st.balls, shot: st.shot });
 export const canUndo = () => st.phase === 'animating' || H.canUndo(hist);
+export const canReset = canUndo;
 export const canRedo = () => st.phase === 'setup' && H.canRedo(hist);
 
 function restore(s: H.Snapshot) {
@@ -384,6 +407,15 @@ export function undo() {
   H.touch(hist, snapshot());
   const s = H.undo(hist);
   if (s) restore(s);
+}
+
+/** Back to the layout as it was dealt (Redo can step forward again). */
+export function resetToStart() {
+  if (st.phase === 'animating') backToSetup();
+  H.touch(hist, snapshot());
+  const s = H.toStart(hist);
+  if (s) restore(s);
+  else emit('history');
 }
 
 export function redo() {

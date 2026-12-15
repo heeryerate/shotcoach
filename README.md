@@ -35,19 +35,24 @@ All constants live in `params.ts` and are editable in the app
 (Physics panel) — real tables differ mainly in cloth speed, ball cleanliness
 (throw) and cushions, so calibration matters more than model choice.
 
-## App (v0.4)
+## App (v0.5)
 
 **Main screen**: the table plus a right-hand panel:
 - **Tip**: tap one of the 25 presets (centre plus 3 rings × 8 directions) or drag to any point. Double-tap to centre.
+  The picker is zoomed: its edge is the miscue limit (0.6 R).
 - **Cue elevation** from 0 to 90°. When it is above 0, only the upper half and sides can be struck (jump / massé).
 - **Power** bar.
 - **Fine-aim** jog strip.
 
-Top bar: Aim · Move · Shoot · Undo · Redo · Next · Export · ☰.
+Top bar: Aim · Move · Shoot · Reset · Undo · Redo · Next · Export · ☰.
 
 **Playing on**: after a shot the balls stay where they stopped and the next shot is played from there. Tap the table
-or press Shoot during the animation to skip to the end. **Undo / Redo** step through the shots, and undo during the
-animation cancels the shot. A scratch gives ball in hand: the cue ball goes on the head spot in Move mode.
+or press Shoot during the animation to skip to the end. **Undo / Redo** step through any number of shots. **Reset**
+goes back to the layout as it was dealt, and Redo can still step forward from there. After each shot the stroke resets:
+centre tip, level cue, middle power. A scratch gives ball in hand: the cue ball goes on the head spot in Move mode.
+
+**Cue stick check**: if the stick would hit a ball behind the cue ball, the cue turns red and the shot is refused, with
+a hint such as "raise elevation to ≥ 24°".
 
 **Aiming**:
 - Drag on the table to aim.
@@ -64,12 +69,15 @@ animation cancels the shot. A scratch gives ball in hand: the cue ball goes on t
 - *Generator*: 2-ball (cue, 1, 8), 3-ball (cue, 1, 2, 9), 8-ball break / random, 9-ball break / random.
   - 2-ball and 3-ball random modes:
     - **All**;
-    - **Snooker**: the lowest ball cannot be hit directly;
-    - **Safety**: it can be hit but not made. A grey **B** blocker ball is added when needed; it is never a target.
+    - **Snooker**: the lowest ball cannot be hit directly. The hiding ball can be anywhere between, even partly in line.
+    - **Safety**: it can be hit but not made. A fake grey **B** blocker is added when needed.
     - **Shot & position**: it can be hit and made, and the working aim and stroke are loaded.
+    - **Back snooker**: B sits right behind the cue ball (0–2 ball widths), so you must elevate.
+  - **B** is a marker, not a ball: only the target ball bounces off it, everything else passes through, and it never
+    moves in play. You can drag it in Move mode.
   - 8-ball and 9-ball random: the number of object balls is a choice (8-ball 1–15, 9-ball 1–9) or random.
     The 8 (or 9) is always on the table.
-  - Seeded and reproducible.
+  - Seeded and reproducible. The menu stays open while you pick the layout and its options; tap the table or ✕ to close it.
   - **Lock** balls (Move mode → 🔒, long-press, or double-click) and the generator places the rest. **Next** = new layout.
 - *Calibration*: built-in physics presets (approximate starting points) plus your own: save, update, remove.
   Includes slate bounce restitution and friction (jump height).
@@ -78,7 +86,7 @@ animation cancels the shot. A scratch gives ball in hand: the cue ball goes on t
 
 **Export**: PNG, GIF (with rotating ball marks), JSON scenario, share link (layout + shot + locks; physics stays local).
 
-Keyboard: ←/→ aim (Shift ×10, Alt ÷10), Space shoot (again = skip), Ctrl/⌘+Z undo, Shift+Ctrl/⌘+Z or Ctrl+Y redo, N next, A aim, M move, L lock, Del remove.
+Keyboard: ←/→ aim (Shift ×10, Alt ÷10), Space shoot (again = skip), R reset, Ctrl/⌘+Z undo, Shift+Ctrl/⌘+Z or Ctrl+Y redo, N next, A aim, M move, L lock, Del remove.
 
 ## Roadmap
 

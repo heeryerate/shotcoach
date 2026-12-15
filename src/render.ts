@@ -1,7 +1,7 @@
 import type { Shot } from './physics/collisions';
-import { TIP_PRESETS } from './tip';
+import { TIP_PRESETS, TIP_RINGS, TIP_VIEW } from './tip';
 import { qaxis, qrot, type Quat } from './physics/orientation';
-import { positionAt, type PathSegment, type SimResult } from './physics/simulate';
+import { BLOCKER_ID, positionAt, type PathSegment, type SimResult } from './physics/simulate';
 import type { Table } from './physics/table';
 import type { BallPlacement } from './scenario';
 
@@ -17,7 +17,7 @@ export const BALL_COLORS: Record<number, string> = {
   8: '#141414',
 };
 /** id 16 is the generator's grey "B" blocker ball. */
-export const BLOCKER = 16;
+export const BLOCKER = BLOCKER_ID;
 export const ballColor = (id: number) => (id === BLOCKER ? '#9e9e9e' : BALL_COLORS[id > 8 ? id - 8 : id]);
 const isStripe = (id: number) => id > 8 && id < BLOCKER;
 const label = (id: number) => (id === BLOCKER ? 'B' : String(id));
@@ -78,6 +78,8 @@ export interface Overlay {
   /** when animating: time into `prediction` */
   animT?: number | null;
   showCue?: Shot | null;
+  /** the stick would hit a ball: draw it red */
+  cueBlocked?: boolean;
   selected?: number | null;
   /** target ball ring, pockets it can go in, and the chosen pot line */
   target?: { x: number; y: number } | null;
@@ -361,8 +363,9 @@ export function drawBall(ctx: CanvasRenderingContext2D, v: View, id: number, x: 
   const sx = gx - lift * v.scale * 0.5;
   const sy = gy - lift * v.scale * 0.7;
   ctx.save();
-  ctx.globalAlpha = alpha;
-  if (alpha === 1) {
+  const fake = id === BLOCKER;
+  ctx.globalAlpha = fake ? alpha * 0.55 : alpha;
+  if (alpha === 1 && !fake) {
     ctx.fillStyle = `rgba(0,0,0,${lift > 0 ? 0.25 : 0.35})`;
     ctx.beginPath();
     ctx.arc(gx + R * v.scale * 0.12, gy + R * v.scale * 0.15, R * v.scale, 0, Math.PI * 2);
@@ -408,6 +411,17 @@ export function drawBall(ctx: CanvasRenderingContext2D, v: View, id: number, x: 
   ctx.beginPath();
   ctx.arc(sx, sy, r, 0, Math.PI * 2);
   ctx.fill();
+  if (fake) {
+    // a marker, not a real ball: only the target ball is stopped by it
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = '#e0e0e0';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath();
+    ctx.arc(sx, sy, r, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
   if (ring) {
     ctx.strokeStyle = ring;
     ctx.lineWidth = 2;
@@ -555,7 +569,7 @@ function drawGhost(ctx: CanvasRenderingContext2D, v: View, x: number, y: number,
   ctx.restore();
 }
 
-function drawCue(ctx: CanvasRenderingContext2D, v: View, x: number, y: number, shot: Shot, R: number) {
+function drawCue(ctx: CanvasRenderingContext2D, v: View, x: number, y: number, shot: Shot, R: number, blocked = false) {
   const a = (shot.aimDeg * Math.PI) / 180;
   const back = R + 0.02 + Math.min(0.12, shot.speed * 0.012);
   const len = 1.3;
@@ -575,7 +589,7 @@ function drawCue(ctx: CanvasRenderingContext2D, v: View, x: number, y: number, s
   g.addColorStop(0.6, '#d8b98a');
   g.addColorStop(0.62, '#222');
   g.addColorStop(1, '#3b2414');
-  ctx.strokeStyle = g;
+  ctx.strokeStyle = blocked ? 'rgba(229,57,53,0.9)' : g;
   ctx.lineWidth = Math.max(3, 0.013 * v.scale);
   ctx.beginPath();
   ctx.moveTo(p0[0] + dx, p0[1] + dy);
@@ -644,7 +658,7 @@ export function drawScene(
         locked: b.locked,
       });
     const cue = balls.find((b) => b.id === 0);
-    if (cue && o.showCue) drawCue(ctx, v, cue.x, cue.y, o.showCue, R);
+    if (cue && o.showCue) drawCue(ctx, v, cue.x, cue.y, o.showCue, R, o.cueBlocked);
     if (cue && o.spin) drawSpin(ctx, v, cue.x, cue.y, R, o.spin.w, o.spin.dir);
   }
 
@@ -693,20 +707,24 @@ export function drawScene(
   }
 }
 
-/** Cue-ball face diagram for choosing the tip contact point. */
+/**
+ * Cue-tip picker: the playable part of the cue-ball face, zoomed so its edge is
+ * the miscue limit (TIP_VIEW). Rings mark the presets' 1/2/3-tip distances.
+ */
 export function drawTipPicker(ctx: CanvasRenderingContext2D, size: number, tipX: number, tipY: number, elevDeg = 0) {
   const c = size / 2;
-  const r = size * 0.42;
+  const r = size * 0.46;
+  const k = r / TIP_VIEW; // pixels per unit of tip offset
   ctx.clearRect(0, 0, size, size);
   ctx.fillStyle = '#f8f6ee';
   ctx.beginPath();
   ctx.arc(c, c, r, 0, Math.PI * 2);
   ctx.fill();
-  // miscue zone beyond 0.5 R
-  ctx.fillStyle = 'rgba(220,60,60,0.18)';
+  // miscue band 0.5 .. 0.6 R
+  ctx.fillStyle = 'rgba(220,60,60,0.22)';
   ctx.beginPath();
   ctx.arc(c, c, r, 0, Math.PI * 2);
-  ctx.arc(c, c, r * 0.5, 0, Math.PI * 2, true);
+  ctx.arc(c, c, 0.5 * k, 0, Math.PI * 2, true);
   ctx.fill();
   // elevated cue: no draw (lower half) allowed
   if (elevDeg > 0) {
@@ -716,25 +734,34 @@ export function drawTipPicker(ctx: CanvasRenderingContext2D, size: number, tipX:
     ctx.closePath();
     ctx.fill();
   }
-  ctx.strokeStyle = 'rgba(0,0,0,0.25)';
+  ctx.strokeStyle = 'rgba(0,0,0,0.18)';
   ctx.lineWidth = 1;
+  for (const ring of TIP_RINGS) {
+    ctx.beginPath();
+    ctx.arc(c, c, ring * k, 0, Math.PI * 2);
+    ctx.stroke();
+  }
   ctx.beginPath();
   ctx.moveTo(c - r, c);
   ctx.lineTo(c + r, c);
   ctx.moveTo(c, c - r);
   ctx.lineTo(c, c + r);
   ctx.stroke();
+  ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+  ctx.beginPath();
+  ctx.arc(c, c, r, 0, Math.PI * 2);
+  ctx.stroke();
   // presets: 3 rings x 8 directions + centre
-  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  ctx.fillStyle = 'rgba(0,0,0,0.4)';
   for (const [px, py] of TIP_PRESETS) {
     if (elevDeg > 0 && py < 0) continue;
     ctx.beginPath();
-    ctx.arc(c + px * r, c - py * r, Math.max(1.5, r * 0.035), 0, Math.PI * 2);
+    ctx.arc(c + px * k, c - py * k, Math.max(2, size * 0.022), 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.fillStyle = '#1565c0';
   ctx.beginPath();
-  ctx.arc(c + tipX * r, c - tipY * r, Math.max(5, r * 0.1), 0, Math.PI * 2);
+  ctx.arc(c + tipX * k, c - tipY * k, Math.max(6, size * 0.06), 0, Math.PI * 2);
   ctx.fill();
   ctx.strokeStyle = '#fff';
   ctx.lineWidth = 2;

@@ -33,6 +33,28 @@ export function squirtAngle(tipX: number, P: PhysicsParams): number {
   return Math.sign(tipX) * ang;
 }
 
+export type Vec3 = [number, number, number];
+
+/**
+ * The cue's geometry for a shot: j = cue axis (forward, tilted down by the
+ * elevation), s = horizontal right-hand side, u = "up" perpendicular to j, and
+ * the tip contact point relative to the ball centre.
+ */
+export function cueFrame(shot: Shot, R: number): { j: Vec3; s: Vec3; u: Vec3; contact: Vec3 } {
+  const phi = (shot.aimDeg * Math.PI) / 180;
+  const th = (shot.elevDeg * Math.PI) / 180;
+  const a = shot.tipX;
+  const b = shot.tipY;
+  const c = Math.sqrt(Math.max(0, 1 - a * a - b * b));
+  const dx = Math.cos(phi);
+  const dy = Math.sin(phi);
+  const j: Vec3 = [Math.cos(th) * dx, Math.cos(th) * dy, -Math.sin(th)];
+  const s: Vec3 = [dy, -dx, 0];
+  const u: Vec3 = [s[1] * j[2] - s[2] * j[1], s[2] * j[0] - s[0] * j[2], s[0] * j[1] - s[1] * j[0]];
+  const contact = [0, 1, 2].map((k) => R * (-c * j[k] + a * s[k] + b * u[k])) as Vec3;
+  return { j, s, u, contact };
+}
+
 /**
  * Instantaneous cue strike: an impulse along the cue axis applied at the tip
  * contact point. Effective-mass impulse with tip restitution. With an elevated
@@ -41,23 +63,11 @@ export function squirtAngle(tipX: number, P: PhysicsParams): number {
  * of the horizontal velocity away from the english side.
  */
 export function strike(ball: Ball, shot: Shot, P: PhysicsParams): StrikeInfo {
-  const phi = (shot.aimDeg * Math.PI) / 180;
-  const th = (shot.elevDeg * Math.PI) / 180;
   const R = P.R;
   const m = P.m;
   const I = 0.4 * m * R * R;
   const a = shot.tipX;
-  const bb = shot.tipY;
-  const c = Math.sqrt(Math.max(0, 1 - a * a - bb * bb));
-
-  const dx = Math.cos(phi);
-  const dy = Math.sin(phi);
-  // cue axis (pointing forward, tilted down by elevation)
-  const j = [Math.cos(th) * dx, Math.cos(th) * dy, -Math.sin(th)];
-  // right-hand side (horizontal) and "up" perpendicular to the cue axis
-  const s = [dy, -dx, 0];
-  const u = [s[1] * j[2] - s[2] * j[1], s[2] * j[0] - s[0] * j[2], s[0] * j[1] - s[1] * j[0]];
-  const Pc = [0, 1, 2].map((k) => R * (-c * j[k] + a * s[k] + bb * u[k]));
+  const { j, contact: Pc } = cueFrame(shot, R);
   const PxJ = [
     Pc[1] * j[2] - Pc[2] * j[1],
     Pc[2] * j[0] - Pc[0] * j[2],
@@ -108,7 +118,7 @@ export interface BallBallInfo {
  * acts on the full 3D contact slip, so cut-induced and spin-induced throw (and
  * the spin transfer to the object ball) come out of the same impulse.
  */
-export function resolveBallBall(a: Ball, b: Ball, P: PhysicsParams): BallBallInfo | null {
+export function resolveBallBall(a: Ball, b: Ball, P: PhysicsParams, fixedB = false): BallBallInfo | null {
   const R = P.R;
   const m = P.m;
   const I = 0.4 * m * R * R;
@@ -126,12 +136,13 @@ export function resolveBallBall(a: Ball, b: Ball, P: PhysicsParams): BallBallInf
   const vn = dvx * nx + dvy * ny + dvz * nz;
   if (vn <= 0) return null;
 
-  const Jn = ((m * (1 + P.eBall)) / 2) * vn;
+  // against a fixed post (the fake blocker) the reduced mass is m, not m/2
+  const Jn = ((m * (1 + P.eBall)) / (fixedB ? 1 : 2)) * vn;
 
   // contact slip: (va - vb) + R (wa + wb) x n
-  const Wx = a.wx + b.wx;
-  const Wy = a.wy + b.wy;
-  const Wz = a.wz + b.wz;
+  const Wx = a.wx + (fixedB ? 0 : b.wx);
+  const Wy = a.wy + (fixedB ? 0 : b.wy);
+  const Wz = a.wz + (fixedB ? 0 : b.wz);
   let rx = dvx + R * (Wy * nz - Wz * ny);
   let ry = dvy + R * (Wz * nx - Wx * nz);
   let rz = dvz + R * (Wx * ny - Wy * nx);
@@ -144,19 +155,18 @@ export function resolveBallBall(a: Ball, b: Ball, P: PhysicsParams): BallBallInf
   const kick = (Jx: number, Jy: number, Jz: number) => {
     a.vx -= Jx / m;
     a.vy -= Jy / m;
+    if (air) a.vz -= Jz / m;
+    if (fixedB) return;
     b.vx += Jx / m;
     b.vy += Jy / m;
-    if (air) {
-      a.vz -= Jz / m;
-      b.vz += Jz / m;
-    }
+    if (air) b.vz += Jz / m;
   };
   kick(Jn * nx, Jn * ny, Jn * nz);
 
   let info: BallBallInfo = { slipSpeed: tmag, mu: 0, geared: false };
   if (tmag > 1e-9) {
     const mu = P.ballFrictionA + P.ballFrictionB * Math.exp(-P.ballFrictionC * tmag);
-    const Jstop = (m * tmag) / 7;
+    const Jstop = ((fixedB ? 2 : 1) * m * tmag) / 7;
     const Jt = Math.min(mu * Jn, Jstop);
     const tx = rx / tmag;
     const ty = ry / tmag;
@@ -170,12 +180,14 @@ export function resolveBallBall(a: Ball, b: Ball, P: PhysicsParams): BallBallInf
     a.wx -= k * cx;
     a.wy -= k * cy;
     a.wz -= k * cz;
-    b.wx -= k * cx;
-    b.wy -= k * cy;
-    b.wz -= k * cz;
+    if (!fixedB) {
+      b.wx -= k * cx;
+      b.wy -= k * cy;
+      b.wz -= k * cz;
+    }
     info = { slipSpeed: tmag, mu, geared: Jt >= Jstop };
   }
-  for (const q of [a, b]) {
+  for (const q of fixedB ? [a] : [a, b]) {
     if (q.state === 'airborne') continue;
     // a ball on the cloth: the slate takes any downward push; a big upward one lifts it
     if (q.vz > VZ_MIN) q.state = 'airborne';

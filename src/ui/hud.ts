@@ -2,16 +2,11 @@
 import * as C from '../controller';
 import { drawTipPicker } from '../render';
 import { on, st } from '../state';
-import { clampElev, clampTip, snapTip } from '../tip';
+import { clampElev, clampTip, snapTip, TIP_VIEW } from '../tip';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
-const SPEED_MIN = 0.2;
-const SPEED_MAX = 9;
-const GAMMA = 1.6; // more resolution at the soft end
-const toFrac = (s: number) => Math.pow((s - SPEED_MIN) / (SPEED_MAX - SPEED_MIN), 1 / GAMMA);
-const toSpeed = (f: number) => SPEED_MIN + (SPEED_MAX - SPEED_MIN) * Math.pow(Math.min(1, Math.max(0, f)), GAMMA);
-const speedLabel = (s: number) => (s < 1 ? 'soft' : s < 2.5 ? 'medium' : s < 5 ? 'firm' : s < 7 ? 'hard' : 'break');
+import { speedLabel, toFrac, toSpeed } from '../power';
 
 /** Fit a canvas's backing store to its CSS size. */
 function fit(cv: HTMLCanvasElement) {
@@ -38,12 +33,16 @@ export function initHud() {
   const tip = $<HTMLCanvasElement>('tipPicker');
   const tctx = tip.getContext('2d')!;
   let tipDragged = false;
+  // the picker is zoomed: its edge is the miscue limit, so the presets are spread out
+  const tipRad = () => tip.getBoundingClientRect().width * 0.46;
   const tipPoint = (e: PointerEvent): [number, number] => {
     const r = tip.getBoundingClientRect();
     const c = r.width / 2;
-    const rad = r.width * 0.42;
-    return [(e.clientX - r.left - c) / rad, -(e.clientY - r.top - c) / rad];
+    const k = TIP_VIEW / tipRad();
+    return [(e.clientX - r.left - c) * k, -(e.clientY - r.top - c) * k];
   };
+  /** a tap within ~12 px of a preset snaps to it */
+  const snapR = () => (12 * TIP_VIEW) / tipRad();
   const setTip = ([x, y]: [number, number]) => {
     const round = (v: number) => Math.round(v * 100) / 100;
     C.setShot({ tipX: round(x), tipY: round(y) });
@@ -51,7 +50,7 @@ export function initHud() {
   tip.addEventListener('pointerdown', (e) => {
     C.capture(tip, e);
     tipDragged = false;
-    setTip(snapTip(...tipPoint(e), st.shot.elevDeg));
+    setTip(snapTip(...tipPoint(e), st.shot.elevDeg, snapR()));
   });
   tip.addEventListener('pointermove', (e) => {
     if (!e.buttons) return;
@@ -59,7 +58,7 @@ export function initHud() {
     setTip(clampTip(...tipPoint(e), st.shot.elevDeg));
   });
   tip.addEventListener('pointerup', (e) => {
-    if (tipDragged) setTip(snapTip(...tipPoint(e), st.shot.elevDeg));
+    if (tipDragged) setTip(snapTip(...tipPoint(e), st.shot.elevDeg, snapR()));
   });
   onDoubleTap(tip, () => C.setShot({ tipX: 0, tipY: 0 }));
 

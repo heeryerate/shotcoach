@@ -6,12 +6,13 @@ import { ghostBallAim, pocketTarget, solveAim } from './physics/analysis';
 import { makeBall, type Ball } from './physics/ball';
 import type { Shot } from './physics/collisions';
 import type { PhysicsParams } from './physics/params';
-import { simulate } from './physics/simulate';
+import { BLOCKER_ID, simulate } from './physics/simulate';
+import { cueObstruction } from './physics/cue';
 import type { PocketId, Table } from './physics/table';
 import { eightBallRack, mulberry32, nineBallRack, randomLayout, type BallPlacement } from './scenario';
 
 export type GenSet = 'two' | 'three' | 'eightBreak' | 'eightRandom' | 'nineBreak' | 'nineRandom';
-export type GenMode = 'all' | 'snooker' | 'safety' | 'position';
+export type GenMode = 'all' | 'snooker' | 'safety' | 'position' | 'backSnooker';
 export type BallCount = number | 'random';
 
 /** `modes`: difficulty modes apply; `maxBalls`: object-ball count is configurable (1..maxBalls). */
@@ -29,10 +30,10 @@ export const GEN_MODES: { key: GenMode; name: string }[] = [
   { key: 'snooker', name: 'Snooker' },
   { key: 'safety', name: 'Safety' },
   { key: 'position', name: 'Shot & position' },
+  { key: 'backSnooker', name: 'Back snooker' },
 ];
 
-/** Fake grey "B" ball the safety mode adds to block the pot. Never a target. */
-export const BLOCKER_ID = 16;
+export { BLOCKER_ID };
 
 const SET_IDS: Record<GenSet, number[]> = {
   two: [0, 1, 8],
@@ -128,7 +129,8 @@ export function geometricShots(table: Table, balls: BallPlacement[], targets: nu
         const app = deg(Math.acos(Math.max(-1, Math.min(1, (dy / l) * ny))));
         if (app > 55) continue;
       }
-      if (!corridorClear(balls, new Set([0, tid]), cue.x, cue.y, gx, gy, R)) continue;
+      // the cue ball passes through the fake blocker; the object ball does not
+      if (!corridorClear(balls, new Set([0, tid, BLOCKER_ID]), cue.x, cue.y, gx, gy, R)) continue;
       if (!corridorClear(balls, new Set([0, tid]), ob.x, ob.y, pt.x, pt.y, R)) continue;
       out.push({ target: tid, pocket: p.id, aimDeg: ghostBallAim(cue as Ball, ob as Ball, pt, R), cutDeg: cut, confirmed: false });
     }
@@ -187,7 +189,7 @@ export function hittable(balls: BallPlacement[], target: number, R: number): boo
     const a = base + (k * Math.PI) / 18; // ±80°
     const gx = ob.x + Math.cos(a) * 2 * R;
     const gy = ob.y + Math.sin(a) * 2 * R;
-    if (corridorClear(balls, new Set([0, target]), cue.x, cue.y, gx, gy, R)) return true;
+    if (corridorClear(balls, new Set([0, target, BLOCKER_ID]), cue.x, cue.y, gx, gy, R)) return true;
   }
   return false;
 }
@@ -262,7 +264,7 @@ export function generate(
   const ids = setIds(set, seed, opts.count, locked.map((b) => b.id));
   const info = GEN_SETS.find((g) => g.key === set)!;
   const m: GenMode = info.modes ? mode : 'all';
-  const fixedIds = m === 'safety' ? [...ids, BLOCKER_ID] : ids;
+  const fixedIds = m === 'safety' || m === 'backSnooker' ? [...ids, BLOCKER_ID] : ids;
   const fixed = locked.filter((b) => fixedIds.includes(b.id)).map((b) => ({ ...b, locked: true }));
   const deadline = Date.now() + (opts.budgetMs ?? 400);
   const maxAttempts = opts.maxAttempts ?? 400;
@@ -294,6 +296,14 @@ export function generate(
       if (s2) return { balls: s2, aimDeg: aimAt(s2), target, note: `Safety: the ${target}-ball can be hit but not made.`, satisfied: true };
     }
 
+    if (m === 'backSnooker' && hittable(balls, target, R)) {
+      const b = makeBackSnooker(table, P, balls, target, R, rnd, fixed.find((q) => q.id === BLOCKER_ID));
+      if (b) {
+        const aim = aimAt(b.balls);
+        return { balls: b.balls, aimDeg: aim, target, note: `Back snooker: elevate ≥ ${b.minElev}° to reach the cue ball.`, satisfied: true };
+      }
+    }
+
     if (m === 'position' && hittable(balls, target, R)) {
       const shots = makeableShots(table, P, balls, [target]);
       if (shots.length) {
@@ -315,23 +325,69 @@ export function generate(
   return { ...fb, note: 'Could not satisfy the mode in time — closest random layout shown. Try Next.', satisfied: false };
 }
 
-/** Move another (unlocked) ball just in front of the target on the cue line until the target is hidden. */
+/**
+ * Move another (unlocked) ball somewhere between the cue ball and the target,
+ * not necessarily touching it and not necessarily dead in line, until no
+ * straight route reaches the target.
+ */
 function makeSnooker(table: Table, balls: BallPlacement[], target: number, R: number, rnd: () => number): BallPlacement[] | null {
   const cue = balls.find((b) => b.id === 0)!;
   const ob = balls.find((b) => b.id === target)!;
-  const movers = balls.filter((b) => b.id !== 0 && b.id !== target && !b.locked);
+  const movers = balls.filter((b) => b.id !== 0 && b.id !== target && b.id !== BLOCKER_ID && !b.locked);
   const d = Math.hypot(ob.x - cue.x, ob.y - cue.y);
   if (!movers.length || d < 8 * R) return null;
-  const ux = (cue.x - ob.x) / d;
-  const uy = (cue.y - ob.y) / d;
-  for (let k = 0; k < 6; k++) {
-    const gap = 2 * R + 0.001 + rnd() * 0.03;
-    const side = (rnd() - 0.5) * R * 0.6;
-    const p = { x: ob.x + ux * gap - uy * side, y: ob.y + uy * gap + ux * side };
+  const ux = (ob.x - cue.x) / d;
+  const uy = (ob.y - cue.y) / d;
+  for (let k = 0; k < 12; k++) {
+    const f = 0.15 + rnd() * 0.75;
+    const along = Math.min(d * f, d - 2 * R - 0.001);
+    if (along < 2 * R + 0.001) continue;
+    const side = (rnd() * 2 - 1) * 1.5 * R;
+    const p = { x: cue.x + ux * along - uy * side, y: cue.y + uy * along + ux * side };
     const mover = movers[Math.floor(rnd() * movers.length)];
     if (!onCloth(table, p, R) || overlaps(balls, p, R, mover.id)) continue;
     const out = balls.map((b) => (b.id === mover.id ? { ...b, x: p.x, y: p.y } : b));
     if (!hittable(out, target, R)) return out;
+  }
+  return null;
+}
+
+/**
+ * Put the fake blocker right behind the cue ball (0 to 2 ball widths of gap)
+ * on the natural cue-to-target line: a level cue cannot reach the ball, an
+ * elevated one (follow or centre) can.
+ */
+function makeBackSnooker(
+  table: Table,
+  P: PhysicsParams,
+  balls: BallPlacement[],
+  target: number,
+  R: number,
+  rnd: () => number,
+  lockedBlocker?: BallPlacement,
+): { balls: BallPlacement[]; minElev: number } | null {
+  const cue = balls.find((b) => b.id === 0)!;
+  const ob = balls.find((b) => b.id === target)!;
+  const aim = deg(Math.atan2(ob.y - cue.y, ob.x - cue.x));
+  const check = (out: BallPlacement[]) => {
+    const blk = cueObstruction(out, 0, { aimDeg: aim, speed: 2, tipX: 0, tipY: 0, elevDeg: 0 }, P);
+    return blk.blockedBy === BLOCKER_ID && blk.minElevDeg != null && blk.minElevDeg <= 75 ? blk.minElevDeg : null;
+  };
+  if (lockedBlocker) {
+    const out = [...balls, lockedBlocker];
+    const e = overlaps(balls, lockedBlocker, R) ? null : check(out);
+    return e == null ? null : { balls: out, minElev: e };
+  }
+  const d = Math.hypot(ob.x - cue.x, ob.y - cue.y);
+  const ux = (cue.x - ob.x) / d;
+  const uy = (cue.y - ob.y) / d;
+  for (let k = 0; k < 6; k++) {
+    const dist = 2 * R + 0.001 + rnd() * 4 * R; // gap 0..2 ball widths
+    const p = { x: cue.x + ux * dist, y: cue.y + uy * dist };
+    if (!onCloth(table, p, R) || overlaps(balls, p, R)) continue;
+    const out = [...balls, { id: BLOCKER_ID, ...p }];
+    const e = check(out);
+    if (e != null) return { balls: out, minElev: e };
   }
   return null;
 }

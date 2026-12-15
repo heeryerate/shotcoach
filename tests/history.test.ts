@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canRedo, canUndo, commit, newHistory, redo, reset, touch, undo, type Snapshot } from '../src/history';
+import { canRedo, canUndo, commit, newHistory, redo, reset, toStart, touch, undo, type Snapshot } from '../src/history';
 
 const shot = { aimDeg: 0, speed: 2, tipX: 0, tipY: 0, elevDeg: 0 };
 const snap = (x: number): Snapshot => ({ balls: [{ id: 0, x, y: 0.5 }], shot: { ...shot, aimDeg: x } });
@@ -15,6 +15,16 @@ describe('shot history', () => {
     expect(undo(h)).toBeNull();
     expect(redo(h)!.balls[0].x).toBe(2);
     expect(canRedo(h)).toBe(true);
+  });
+
+  it('many undos and redos; reset goes to the start and keeps redo', () => {
+    const h = newHistory(snap(0));
+    for (let i = 1; i <= 4; i++) commit(h, snap(i));
+    for (let i = 3; i >= 0; i--) expect(undo(h)!.balls[0].x).toBe(i);
+    for (let i = 1; i <= 4; i++) expect(redo(h)!.balls[0].x).toBe(i);
+    expect(toStart(h)!.balls[0].x).toBe(0);
+    expect(toStart(h)).toBeNull();
+    expect(redo(h)!.balls[0].x).toBe(1);
   });
 
   it('a new shot after undo drops the redo tail', () => {

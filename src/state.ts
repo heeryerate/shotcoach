@@ -7,6 +7,7 @@ import type { CueStyle } from './render';
 import { DEFAULT_SHOT, type BallPlacement } from './scenario';
 import type { OrientationTrack } from './physics/orientation';
 import type { PotOption } from './physics/analysis';
+import type { CueBlock } from './physics/cue';
 import type { PhysicsPreset } from './physicsPresets';
 
 export interface Settings {
@@ -56,6 +57,8 @@ export interface State {
   prediction: SimResult | null;
   /** per-ball orientation tracks for the current prediction (built lazily) */
   tracks: Map<number, OrientationTrack>;
+  /** the cue stick would hit a ball: shot not allowed */
+  cueBlock: CueBlock | null;
   phase: 'setup' | 'animating';
   animT: number;
   settings: Settings;
@@ -77,6 +80,7 @@ export const st: State = {
   potLock: null,
   prediction: null,
   tracks: new Map(),
+  cueBlock: null,
   phase: 'setup',
   animT: 0,
   settings: { ...DEFAULT_SETTINGS },
