@@ -6,12 +6,13 @@ import { pocketTarget, pottablePockets, solveAim } from './physics/analysis';
 import { makeBall, type Ball } from './physics/ball';
 import type { Shot } from './physics/collisions';
 import { buildTrack, omegaAt, orientationAt, type Quat } from './physics/orientation';
-import { positionAt, simulate } from './physics/simulate';
+import { simulate } from './physics/simulate';
 import { makeTable, POCKET_NAMES, TABLE_SPECS, type PocketId } from './physics/table';
 import { clampElev, clampTip } from './tip';
-import { generate, type GenMode, type GenSet } from './generator';
+import { generate, type BallCount, type GenMode, type GenSet } from './generator';
 import { DEFAULT_CUE_ORIENT, drawScene, OBJ_ORIENT, View, type Overlay } from './render';
-import { DEFAULT_SHOT, toHash, toJSON, type BallPlacement, type Scenario } from './scenario';
+import { DEFAULT_SHOT, headSpot, toHash, toJSON, type BallPlacement, type Scenario } from './scenario';
+import * as H from './history';
 import { diffFromDefault } from './physicsPresets';
 import { emit, KEYS, saveJSON, st } from './state';
 
@@ -85,7 +86,6 @@ export function look(t: number | null): Partial<Overlay> {
       o.spin = { w, dir: cueDirAt(t) };
     }
   }
-  if (t == null && s.tipDot) o.tipBadge = { tipX: st.shot.tipX, tipY: st.shot.tipY };
   return o;
 }
 
@@ -283,13 +283,14 @@ function pocketOptionAt(x: number, y: number, px: number): PocketId | null {
 // ---------------- animation ----------------
 let raf = 0;
 export function shoot() {
-  if (st.phase !== 'setup') backToSetup();
+  if (st.phase === 'animating') return finishShot(); // second press: skip to the end
   if (!st.prediction) runSim();
   if (!st.prediction) return;
+  H.touch(hist, snapshot()); // keep edits made since the last shot
   st.phase = 'animating';
   st.animT = 0;
-  st.camBall = 0;
   emit('phase');
+  emit('history');
   let last = performance.now();
   const step = (now: number) => {
     const dt = Math.min(0.05, (now - last) / 1000);
@@ -297,9 +298,8 @@ export function shoot() {
     st.animT += dt * st.settings.playback;
     if (st.animT >= st.prediction!.duration) {
       st.animT = st.prediction!.duration;
-      st.phase = 'done';
-      emit('phase');
       draw();
+      finishShot();
       return;
     }
     draw();
@@ -309,13 +309,88 @@ export function shoot() {
   raf = requestAnimationFrame(step);
 }
 
+/** The shot is over: the balls stay where they stopped and play continues from there. */
+function finishShot() {
+  cancelAnimationFrame(raf);
+  const p = st.prediction;
+  if (!p || st.phase !== 'animating') return;
+  const locked = new Set(st.balls.filter((b) => b.locked).map((b) => b.id));
+  const balls: BallPlacement[] = [];
+  let scratch = false;
+  for (const f of p.final) {
+    if (f.state === 'pocketed') {
+      if (f.id === 0) scratch = true;
+      continue;
+    }
+    balls.push(locked.has(f.id) ? { id: f.id, x: f.x, y: f.y, locked: true } : { id: f.id, x: f.x, y: f.y });
+  }
+  st.balls = balls;
+  if (scratch) {
+    const cue: BallPlacement = { id: 0, ...headSpot(st.table) };
+    st.balls.push(cue);
+    settle(cue);
+  }
+  st.selected = scratch ? 0 : null;
+  st.target = null;
+  st.potOptions = null;
+  st.potLock = null;
+  st.phase = 'setup';
+  H.commit(hist, snapshot());
+  emit('phase');
+  emit('layout');
+  emit('target');
+  emit('history');
+  if (scratch) {
+    setMode('edit');
+    toast('Scratch: ball in hand');
+  }
+  requestSim();
+}
+
+/** Stop an animation without playing it out (the shot is not taken). */
 export function backToSetup() {
   cancelAnimationFrame(raf);
   if (st.phase !== 'setup') {
     st.phase = 'setup';
     emit('phase');
+    emit('history');
   }
   requestSim();
+}
+
+// ---------------- undo / redo ----------------
+const hist: H.History = H.newHistory({ balls: [], shot: { ...DEFAULT_SHOT } });
+const snapshot = (): H.Snapshot => ({ balls: st.balls, shot: st.shot });
+export const canUndo = () => st.phase === 'animating' || H.canUndo(hist);
+export const canRedo = () => st.phase === 'setup' && H.canRedo(hist);
+
+function restore(s: H.Snapshot) {
+  st.balls = s.balls;
+  st.shot = s.shot;
+  st.selected = null;
+  st.target = null;
+  st.potOptions = null;
+  st.potLock = null;
+  emit('layout');
+  emit('shot');
+  emit('target');
+  emit('history');
+  requestSim();
+}
+
+/** Undo the last shot (or cancel the one playing). */
+export function undo() {
+  if (st.phase === 'animating') return backToSetup();
+  H.touch(hist, snapshot());
+  const s = H.undo(hist);
+  if (s) restore(s);
+}
+
+export function redo() {
+  if (st.phase !== 'setup') return;
+  H.touch(hist, snapshot());
+  const s = H.redo(hist);
+  if (s) restore(s);
 }
 
 // ---------------- layout ----------------
@@ -325,7 +400,10 @@ export function setLayout(balls: BallPlacement[]) {
   st.potOptions = null;
   st.potLock = null;
   if (st.target != null && !st.balls.some((b) => b.id === st.target)) st.target = null;
+  if (st.phase === 'animating') backToSetup();
+  H.reset(hist, snapshot());
   emit('layout');
+  emit('history');
   backToSetup();
 }
 
@@ -396,14 +474,15 @@ export function setMode(m: 'aim' | 'edit') {
 }
 
 // ---------------- generator ----------------
-export function runGenerator(opts: { set?: GenSet; mode?: GenMode; seed?: number } = {}) {
+export function runGenerator(opts: { set?: GenSet; mode?: GenMode; seed?: number; count?: BallCount } = {}) {
   if (opts.set) st.gen.set = opts.set;
   if (opts.mode) st.gen.mode = opts.mode;
+  if (opts.count !== undefined) st.gen.count = opts.count;
   st.gen.seed = opts.seed ?? Math.floor(Math.random() * 1e6);
   const locked = st.balls.filter((b) => b.locked);
-  const g = generate(st.table, st.params, st.gen.set, st.gen.mode, st.gen.seed, locked);
+  const g = generate(st.table, st.params, st.gen.set, st.gen.mode, st.gen.seed, locked, { count: st.gen.count });
   st.gen.note = g.note;
-  saveJSON(KEYS.gen, { set: st.gen.set, mode: st.gen.mode });
+  saveJSON(KEYS.gen, { set: st.gen.set, mode: st.gen.mode, count: st.gen.count });
   st.target = g.target ?? null;
   if (g.pocket) st.pocket = g.pocket;
   setLayout(g.balls);
@@ -529,15 +608,10 @@ function bindPointer() {
   canvas.addEventListener('pointerdown', (e) => {
     capture(canvas, e);
     const [x, y] = eventWorld(e);
-    if (st.phase !== 'setup') {
-      // during playback a tap on a ball points the spin cam at it
-      const b = st.settings.spinCam ? ballAtTime(x, y) : null;
-      if (b != null) {
-        st.camBall = b;
-        emit('cam');
-        return;
-      }
-      backToSetup();
+    if (st.phase === 'animating') {
+      // a tap during playback skips to where the balls stop
+      finishShot();
+      return;
     }
     if (st.mode === 'edit') {
       const b = ballAt(x, y);
@@ -617,24 +691,6 @@ function bindPointer() {
     const b = ballAt(x, y);
     if (b) toggleLock(b.id);
   });
-}
-
-/** Ball under (x, y) at the current playback time. */
-function ballAtTime(x: number, y: number): number | null {
-  const p = st.prediction;
-  if (!p) return null;
-  let best: number | null = null;
-  let bd = R() * 2.5;
-  for (const b of p.start) {
-    const q = positionAt(p, b.id, st.animT);
-    if (q.pocketed) continue;
-    const d = Math.hypot(q.x - x, q.y - y);
-    if (d < bd) {
-      bd = d;
-      best = b.id;
-    }
-  }
-  return best;
 }
 
 export function playbackLabel() {

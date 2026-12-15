@@ -151,20 +151,6 @@ button i + span {
   touch-action: none;
   cursor: crosshair;
 }
-.spincam {
-  position: absolute;
-  top: 6px;
-  right: 6px;
-  width: 132px;
-  height: 150px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: rgba(13, 17, 23, 0.82);
-  touch-action: none;
-}
-.spincam.br { top: auto; bottom: 6px; }
-.spincam.bl { top: auto; bottom: 6px; right: auto; left: 6px; }
-.spincam.tl { right: auto; left: 6px; }
 .toast {
   position: absolute;
   left: 50%;
@@ -263,10 +249,6 @@ button i + span {
   }
   .power {
     width: 40px;
-  }
-  .spincam {
-    width: 96px;
-    height: 112px;
   }
 }
 @media (max-width: 640px) {

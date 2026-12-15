@@ -3,18 +3,18 @@ import type { PhysicsParams } from '../../physics/params';
 import { allPresets, removePreset, resolve, sameParams, saveUserPresets, upsertPreset } from '../../physicsPresets';
 import { emit, KEYS, on, st } from '../../state';
 
-const PARAM_UI: { key: keyof PhysicsParams; label: string; step: number; help?: string }[] = [
-  { key: 'muRoll', label: 'Cloth rolling resistance', step: 0.001, help: 'lower = faster cloth (new tournament cloth ≈ 0.005–0.008)' },
+const PARAM_UI: { key: keyof PhysicsParams; label: string; step: number; }[] = [
+  { key: 'muRoll', label: 'Cloth rolling resistance', step: 0.001 },
   { key: 'muSlide', label: 'Cloth sliding friction', step: 0.01 },
   { key: 'muSpin', label: 'Spin (z) friction', step: 0.001 },
   { key: 'eBall', label: 'Ball-ball restitution', step: 0.01 },
-  { key: 'ballFrictionB', label: 'Ball-ball friction (b)', step: 0.005, help: 'scales throw; higher for dirty balls' },
+  { key: 'ballFrictionB', label: 'Ball-ball friction (b)', step: 0.005 },
   { key: 'eCushion', label: 'Cushion restitution', step: 0.01 },
   { key: 'muCushion', label: 'Cushion friction', step: 0.01 },
-  { key: 'endMass', label: 'Shaft end mass (kg)', step: 0.0005, help: 'squirt: ≈0.008 standard shaft, ≈0.005 low-deflection' },
+  { key: 'endMass', label: 'Shaft end mass (kg)', step: 0.0005 },
   { key: 'eTip', label: 'Tip restitution', step: 0.01 },
   { key: 'cueMass', label: 'Cue mass (kg)', step: 0.01 },
-  { key: 'eSlate', label: 'Slate bounce restitution', step: 0.02, help: 'jump height: the bounce off the bed after an elevated hit' },
+  { key: 'eSlate', label: 'Slate bounce restitution', step: 0.02 },
   { key: 'muSlate', label: 'Slate bounce friction', step: 0.01 },
 ];
 
@@ -32,7 +32,6 @@ export function initCalibrationTab(root: HTMLElement) {
       <input id="presetName" placeholder="New preset name" style="flex:1" />
       <button id="presetSave" class="primary">Save as new</button>
     </div>
-    <p class="hint">Built-in presets are approximate starting points and can't be changed. Save your table's values as your own preset.</p>
     <div id="presetMsg" class="hint"></div>
     <h3>Values <span id="modified" class="hint"></span></h3>
     <div id="paramsBox" class="params"></div>
@@ -114,11 +113,6 @@ export function initCalibrationTab(root: HTMLElement) {
         }
       });
       box.append(lab, inp);
-      if (p.help) {
-        const s = document.createElement('small');
-        s.textContent = p.help;
-        box.append(s);
-      }
     }
   }
 

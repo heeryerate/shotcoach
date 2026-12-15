@@ -16,7 +16,11 @@ export const BALL_COLORS: Record<number, string> = {
   7: '#7c1c1c',
   8: '#141414',
 };
-export const ballColor = (id: number) => BALL_COLORS[id > 8 ? id - 8 : id];
+/** id 16 is the generator's grey "B" blocker ball. */
+export const BLOCKER = 16;
+export const ballColor = (id: number) => (id === BLOCKER ? '#9e9e9e' : BALL_COLORS[id > 8 ? id - 8 : id]);
+const isStripe = (id: number) => id > 8 && id < BLOCKER;
+const label = (id: number) => (id === BLOCKER ? 'B' : String(id));
 
 /** Border (rail + wood) around the nose rectangle, in metres. */
 export const FRAME = 0.13;
@@ -88,8 +92,6 @@ export interface Overlay {
   cueOrient?: Quat;
   /** cue-ball spin arrows: angular velocity (world) and travel direction */
   spin?: { w: [number, number, number]; dir: [number, number] } | null;
-  /** cue-ball-face badge showing the tip contact point */
-  tipBadge?: { tipX: number; tipY: number } | null;
 }
 
 function pathPoints(segs: PathSegment[]): [number, number][] {
@@ -324,7 +326,7 @@ function drawObjectMarks(ctx: CanvasRenderingContext2D, v: View, sx: number, sy:
   ctx.beginPath();
   ctx.arc(sx, sy, r, 0, Math.PI * 2);
   ctx.clip();
-  if (id > 8) {
+  if (isStripe(id)) {
     // stripe: white caps around body +-z
     ctx.fillStyle = '#f8f6ee';
     const az = qrot(q, [0, 0, 1]);
@@ -345,7 +347,7 @@ function drawObjectMarks(ctx: CanvasRenderingContext2D, v: View, sx: number, sy:
     ctx.font = `bold ${Math.max(7, r * 0.62)}px system-ui, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(String(id), 0, r * 0.04);
+    ctx.fillText(label(id), 0, r * 0.04);
   }
   ctx.restore();
 }
@@ -373,7 +375,7 @@ export function drawBall(ctx: CanvasRenderingContext2D, v: View, id: number, x: 
     ctx.fillStyle = col;
     ctx.fill();
     drawObjectMarks(ctx, v, sx, sy, r, id, look.orient);
-  } else if (id > 8) {
+  } else if (isStripe(id)) {
     ctx.fillStyle = '#f8f6ee';
     ctx.fill();
     ctx.save();
@@ -394,7 +396,7 @@ export function drawBall(ctx: CanvasRenderingContext2D, v: View, id: number, x: 
     ctx.font = `bold ${Math.max(7, r * 0.62)}px system-ui, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(String(id), sx, sy + r * 0.04);
+    ctx.fillText(label(id), sx, sy + r * 0.04);
   }
   if (id === 0) drawCueMarks(ctx, v, sx, sy, r, look.cueStyle ?? 'dots', look.orient ?? DEFAULT_CUE_ORIENT);
   // highlight
@@ -541,36 +543,6 @@ function arrowHead(ctx: CanvasRenderingContext2D, x: number, y: number, a: numbe
   ctx.fill();
 }
 
-/** Small cue-ball face next to the cue ball, showing where the tip strikes. */
-function drawTipBadge(ctx: CanvasRenderingContext2D, v: View, x: number, y: number, R: number, tipX: number, tipY: number) {
-  const [sx, sy] = v.toScreen(x, y);
-  const r = Math.max(9, R * v.scale * 0.9);
-  const cx = sx + R * v.scale + r + 4;
-  const cy = sy - R * v.scale - r - 2;
-  ctx.save();
-  ctx.fillStyle = 'rgba(0,0,0,0.45)';
-  ctx.beginPath();
-  ctx.arc(cx, cy, r + 2, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#f8f6ee';
-  ctx.beginPath();
-  ctx.arc(cx, cy, r, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(0,0,0,0.25)';
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(cx - r, cy);
-  ctx.lineTo(cx + r, cy);
-  ctx.moveTo(cx, cy - r);
-  ctx.lineTo(cx, cy + r);
-  ctx.stroke();
-  ctx.fillStyle = '#1565c0';
-  ctx.beginPath();
-  ctx.arc(cx + tipX * r, cy - tipY * r, Math.max(2.5, r * 0.2), 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-}
-
 function drawGhost(ctx: CanvasRenderingContext2D, v: View, x: number, y: number, R: number, color: string) {
   const [sx, sy] = v.toScreen(x, y);
   ctx.save();
@@ -674,7 +646,6 @@ export function drawScene(
     const cue = balls.find((b) => b.id === 0);
     if (cue && o.showCue) drawCue(ctx, v, cue.x, cue.y, o.showCue, R);
     if (cue && o.spin) drawSpin(ctx, v, cue.x, cue.y, R, o.spin.w, o.spin.dir);
-    if (cue && o.tipBadge) drawTipBadge(ctx, v, cue.x, cue.y, R, o.tipBadge.tipX, o.tipBadge.tipY);
   }
 
   if (o.potLine) {
@@ -770,33 +741,3 @@ export function drawTipPicker(ctx: CanvasRenderingContext2D, size: number, tipX:
   ctx.stroke();
 }
 
-/**
- * One ball magnified (spin cam): same projection and rotation as the table
- * view `base`, centred in a w x h canvas with the ball filling `fill` of it.
- */
-export function drawBallCam(
-  ctx: CanvasRenderingContext2D,
-  base: View,
-  w: number,
-  h: number,
-  cx: number,
-  cy: number,
-  id: number,
-  R: number,
-  look: BallLook,
-  spin?: { w: [number, number, number]; dir: [number, number] } | null,
-) {
-  const v = new View(base.table, w, h);
-  v.rotated = base.rotated;
-  v.scale = (Math.min(w, h) * 0.3) / R;
-  // place world (0, 0) at (cx, cy)
-  if (v.rotated) {
-    v.ox = cx - base.table.W * v.scale;
-    v.oy = cy - base.table.L * v.scale;
-  } else {
-    v.ox = cx;
-    v.oy = cy - base.table.W * v.scale;
-  }
-  drawBall(ctx, v, id, 0, 0, R, 1, { ...look, lift: 0 });
-  if (spin) drawSpin(ctx, v, 0, 0, R * 0.55, spin.w, spin.dir);
-}

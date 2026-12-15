@@ -10,7 +10,16 @@ export function initTopbar(openMenu: () => void) {
   $('modeAim').addEventListener('click', () => C.setMode('aim'));
   $('modeEdit').addEventListener('click', () => C.setMode('edit'));
   $('shootBtn').addEventListener('click', () => C.shoot());
-  $('resetBtn').addEventListener('click', () => C.backToSetup());
+  $('undoBtn').addEventListener('click', () => C.undo());
+  $('redoBtn').addEventListener('click', () => C.redo());
+  const syncHistory = () => {
+    $<HTMLButtonElement>('undoBtn').disabled = !C.canUndo();
+    $<HTMLButtonElement>('redoBtn').disabled = !C.canRedo();
+  };
+  on((t) => {
+    if (t === 'history' || t === 'phase') syncHistory();
+  });
+  syncHistory();
   $('nextBtn').addEventListener('click', () => C.next());
   $('menuBtn').addEventListener('click', openMenu);
 

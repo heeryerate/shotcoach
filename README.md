@@ -35,7 +35,7 @@ All constants live in `params.ts` and are editable in the app
 (Physics panel) — real tables differ mainly in cloth speed, ball cleanliness
 (throw) and cushions, so calibration matters more than model choice.
 
-## App (v0.3)
+## App (v0.4)
 
 **Main screen**: the table plus a right-hand panel:
 - **Tip**: tap one of the 25 presets (centre plus 3 rings × 8 directions) or drag to any point. Double-tap to centre.
@@ -43,7 +43,11 @@ All constants live in `params.ts` and are editable in the app
 - **Power** bar.
 - **Fine-aim** jog strip.
 
-Top bar: Aim · Move · Shoot · Reset · Next · Export · ☰.
+Top bar: Aim · Move · Shoot · Undo · Redo · Next · Export · ☰.
+
+**Playing on**: after a shot the balls stay where they stopped and the next shot is played from there. Tap the table
+or press Shoot during the animation to skip to the end. **Undo / Redo** step through the shots, and undo during the
+animation cancels the shot. A scratch gives ball in hand: the cue ball goes on the head spot in Move mode.
 
 **Aiming**:
 - Drag on the table to aim.
@@ -54,26 +58,27 @@ Top bar: Aim · Move · Shoot · Reset · Next · Export · ☰.
   and only the cue ball's path changes.
 - A manual aim releases the lock. Double-tap the target again to pick another pocket, and once more to clear it.
 
-**Spin view**: object-ball numbers and stripes roll with the ball. The **spin cam** inset magnifies the cue ball and
-shows its spin:
-- in set-up it previews the post-strike spin;
-- during playback you can tap any ball to follow it;
-- tap the cam to move it to another corner.
+**Spin view**: object-ball numbers and stripes roll with the ball.
 
 **Menu (☰)**
 - *Generator*: 2-ball (cue, 1, 8), 3-ball (cue, 1, 2, 9), 8-ball break / random, 9-ball break / random.
-  Difficulty for random sets: **snooker allowed**, **safety** (target hittable, nothing makeable),
-  **shot & position** (a stroke pots the target and leaves a shot on the next ball), **best effort shot**.
-  Every claimed shot is checked by the simulator, and the app loads the aim and stroke that work. Seeded and
-  reproducible. **Lock** balls (Move mode → 🔒, long-press, or double-click) and the generator places the rest. **Next** = new layout.
+  - 2-ball and 3-ball random modes:
+    - **All**;
+    - **Snooker**: the lowest ball cannot be hit directly;
+    - **Safety**: it can be hit but not made. A grey **B** blocker ball is added when needed; it is never a target.
+    - **Shot & position**: it can be hit and made, and the working aim and stroke are loaded.
+  - 8-ball and 9-ball random: the number of object balls is a choice (8-ball 1–15, 9-ball 1–9) or random.
+    The 8 (or 9) is always on the table.
+  - Seeded and reproducible.
+  - **Lock** balls (Move mode → 🔒, long-press, or double-click) and the generator places the rest. **Next** = new layout.
 - *Calibration*: built-in physics presets (approximate starting points) plus your own: save, update, remove.
   Includes slate bounce restitution and friction (jump height).
 - *Settings*: table size, cue-ball style (white / red dots / half red), spin indicators (rotating
-  marks, spin arrows, tip dot, rotating object balls, spin cam), keep pot line, diamond grid, playback speed.
+  marks, spin arrows, rotating object balls), keep pot line, diamond grid, playback speed.
 
 **Export**: PNG, GIF (with rotating ball marks), JSON scenario, share link (layout + shot + locks; physics stays local).
 
-Keyboard: ←/→ aim (Shift ×10, Alt ÷10), Space shoot/reset, N next, A aim, M move, L lock, Del remove.
+Keyboard: ←/→ aim (Shift ×10, Alt ÷10), Space shoot (again = skip), Ctrl/⌘+Z undo, Shift+Ctrl/⌘+Z or Ctrl+Y redo, N next, A aim, M move, L lock, Del remove.
 
 ## Roadmap
 

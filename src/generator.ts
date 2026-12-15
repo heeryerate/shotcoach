@@ -11,23 +11,28 @@ import type { PocketId, Table } from './physics/table';
 import { eightBallRack, mulberry32, nineBallRack, randomLayout, type BallPlacement } from './scenario';
 
 export type GenSet = 'two' | 'three' | 'eightBreak' | 'eightRandom' | 'nineBreak' | 'nineRandom';
-export type GenMode = 'any' | 'safety' | 'position' | 'best';
+export type GenMode = 'all' | 'snooker' | 'safety' | 'position';
+export type BallCount = number | 'random';
 
-export const GEN_SETS: { key: GenSet; name: string; detail: string; random: boolean }[] = [
-  { key: 'two', name: '2-ball', detail: 'cue, 1, 8', random: true },
-  { key: 'three', name: '3-ball', detail: 'cue, 1, 2, 9', random: true },
-  { key: 'eightBreak', name: '8-ball break', detail: 'full rack', random: false },
-  { key: 'eightRandom', name: '8-ball random', detail: 'all 15 scattered', random: true },
-  { key: 'nineBreak', name: '9-ball break', detail: 'diamond rack', random: false },
-  { key: 'nineRandom', name: '9-ball random', detail: '1–9 scattered', random: true },
+/** `modes`: difficulty modes apply; `maxBalls`: object-ball count is configurable (1..maxBalls). */
+export const GEN_SETS: { key: GenSet; name: string; modes: boolean; maxBalls?: number }[] = [
+  { key: 'two', name: '2-ball', modes: true },
+  { key: 'three', name: '3-ball', modes: true },
+  { key: 'eightBreak', name: '8-ball break', modes: false },
+  { key: 'eightRandom', name: '8-ball random', modes: false, maxBalls: 15 },
+  { key: 'nineBreak', name: '9-ball break', modes: false },
+  { key: 'nineRandom', name: '9-ball random', modes: false, maxBalls: 9 },
 ];
 
-export const GEN_MODES: { key: GenMode; name: string; detail: string }[] = [
-  { key: 'any', name: 'Snooker allowed', detail: 'anything goes' },
-  { key: 'safety', name: 'Safety', detail: 'target hittable, nothing makeable' },
-  { key: 'position', name: 'Shot & position', detail: 'pot it and get on the next ball' },
-  { key: 'best', name: 'Best effort shot', detail: 'a makeable shot on the target' },
+export const GEN_MODES: { key: GenMode; name: string }[] = [
+  { key: 'all', name: 'All' },
+  { key: 'snooker', name: 'Snooker' },
+  { key: 'safety', name: 'Safety' },
+  { key: 'position', name: 'Shot & position' },
 ];
+
+/** Fake grey "B" ball the safety mode adds to block the pot. Never a target. */
+export const BLOCKER_ID = 16;
 
 const SET_IDS: Record<GenSet, number[]> = {
   two: [0, 1, 8],
@@ -46,7 +51,7 @@ export const isEightBall = (set: GenSet) => set === 'eightBreak' || set === 'eig
 
 /** Balls that may legally be played next. */
 export function legalTargets(set: GenSet, balls: BallPlacement[]): number[] {
-  const ids = balls.map((b) => b.id).filter((id) => id !== 0);
+  const ids = balls.map((b) => b.id).filter((id) => id !== 0 && id !== BLOCKER_ID);
   if (ids.length === 0) return [];
   if (isEightBall(set)) {
     const others = ids.filter((id) => id !== 8);
@@ -210,7 +215,32 @@ export interface GenOptions {
   /** ms of search before falling back */
   budgetMs?: number;
   maxAttempts?: number;
+  /** object balls for 8/9-ball random (the 8/9 is always one of them) */
+  count?: BallCount;
 }
+
+/** Ball ids for a set: 8/9-ball random keep the 8 (9) and a seeded pick of the rest. */
+export function setIds(set: GenSet, seed: number, count: BallCount = 'random', locked: number[] = []): number[] {
+  const all = SET_IDS[set];
+  const info = GEN_SETS.find((g) => g.key === set)!;
+  if (!info.maxBalls) return all;
+  const key = set === 'eightRandom' ? 8 : 9;
+  const rnd = mulberry32(seed ^ 0x5bd1e995);
+  const max = info.maxBalls;
+  const n = count === 'random' ? 1 + Math.floor(rnd() * max) : Math.max(1, Math.min(max, Math.round(count)));
+  const must = new Set([0, key, ...locked.filter((id) => all.includes(id))]);
+  const rest = all.filter((id) => !must.has(id));
+  for (let i = rest.length - 1; i > 0; i--) {
+    const j = Math.floor(rnd() * (i + 1));
+    [rest[i], rest[j]] = [rest[j], rest[i]];
+  }
+  const objects = must.size - 1; // excluding the cue ball
+  return [...must, ...rest.slice(0, Math.max(0, n - objects))].sort((a, b) => a - b);
+}
+
+const overlaps = (balls: BallPlacement[], p: { x: number; y: number }, R: number, skip = -1) =>
+  balls.some((b) => b.id !== skip && Math.hypot(b.x - p.x, b.y - p.y) < 2 * R + 1e-3);
+const onCloth = (t: Table, p: { x: number; y: number }, R: number) => p.x >= R && p.x <= t.L - R && p.y >= R && p.y <= t.W - R;
 
 export function generate(
   table: Table,
@@ -229,8 +259,11 @@ export function generate(
     return { balls, aimDeg: deg(Math.atan2(head.y - cue.y, head.x - cue.x)), speed: 8, note: 'Break: aimed at the head ball.', satisfied: true };
   }
 
-  const ids = SET_IDS[set];
-  const fixed = locked.filter((b) => ids.includes(b.id)).map((b) => ({ ...b, locked: true }));
+  const ids = setIds(set, seed, opts.count, locked.map((b) => b.id));
+  const info = GEN_SETS.find((g) => g.key === set)!;
+  const m: GenMode = info.modes ? mode : 'all';
+  const fixedIds = m === 'safety' ? [...ids, BLOCKER_ID] : ids;
+  const fixed = locked.filter((b) => fixedIds.includes(b.id)).map((b) => ({ ...b, locked: true }));
   const deadline = Date.now() + (opts.budgetMs ?? 400);
   const maxAttempts = opts.maxAttempts ?? 400;
   const rnd = mulberry32(seed);
@@ -238,58 +271,102 @@ export function generate(
 
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     const sub = Math.floor(rnd() * 2 ** 31);
-    const balls = randomLayout(table, R, 0, sub, ids, fixed);
+    const balls = randomLayout(table, R, 0, sub, ids, fixed.filter((b) => b.id !== BLOCKER_ID));
     if (balls.length < ids.length) continue; // locked balls left no room
     const targets = legalTargets(set, balls);
-    const aimAtTarget = () => {
-      const cue = balls.find((b) => b.id === 0)!;
-      const t = balls.find((b) => b.id === targets[0])!;
+    const target = targets[0];
+    const aimAt = (bs: BallPlacement[]) => {
+      const cue = bs.find((b) => b.id === 0)!;
+      const t = bs.find((b) => b.id === target)!;
       return deg(Math.atan2(t.y - cue.y, t.x - cue.x));
     };
-    if (!fallback) fallback = { balls, aimDeg: aimAtTarget(), target: targets[0], note: '', satisfied: false };
+    if (!fallback) fallback = { balls, aimDeg: aimAt(balls), target, note: '', satisfied: false };
 
-    if (mode === 'any') return { balls, aimDeg: aimAtTarget(), target: targets[0], note: 'Random layout (snookers allowed).', satisfied: true };
+    if (m === 'all') return { balls, aimDeg: aimAt(balls), target, note: 'Random layout.', satisfied: true };
 
-    if (mode === 'safety') {
-      if (!targets.some((t) => hittable(balls, t, R))) continue;
-      if (makeableShots(table, P, balls, targets).length > 0) continue;
-      return { balls, aimDeg: aimAtTarget(), target: targets[0], note: 'Safety: no makeable pot — play safe.', satisfied: true };
+    if (m === 'snooker') {
+      const s2 = makeSnooker(table, balls, target, R, rnd);
+      if (s2) return { balls: s2, aimDeg: aimAt(s2), target, note: `Snooker: the ${target}-ball is hidden.`, satisfied: true };
     }
 
-    if (mode === 'best') {
-      const shots = makeableShots(table, P, balls, targets);
+    if (m === 'safety' && hittable(balls, target, R)) {
+      const s2 = makeSafety(table, P, balls, target, R, rnd, fixed.find((b) => b.id === BLOCKER_ID));
+      if (s2) return { balls: s2, aimDeg: aimAt(s2), target, note: `Safety: the ${target}-ball can be hit but not made.`, satisfied: true };
+    }
+
+    if (m === 'position' && hittable(balls, target, R)) {
+      const shots = makeableShots(table, P, balls, [target]);
       if (shots.length) {
-        const s = shots[0];
+        const s3 = shots[0];
         return {
           balls,
-          aimDeg: s.aimDeg,
-          stroke: s.stroke,
-          target: s.target,
-          pocket: s.pocket,
-          note: `Makeable: ${s.target}-ball, ${s.cutDeg.toFixed(0)}° cut.`,
-          satisfied: true,
-        };
-      }
-    }
-
-    if (mode === 'position') {
-      const play = findPositionPlay(table, P, set, balls, deadline);
-      if (play) {
-        const { opt, stroke, aimDeg } = play;
-        const spin = stroke.tipY === 0 ? 'center ball' : `${Math.abs(stroke.tipY)}R ${stroke.tipY > 0 ? 'follow' : 'draw'}`;
-        return {
-          balls,
-          aimDeg,
-          stroke,
-          target: opt.target,
-          pocket: opt.pocket,
-          note: `Pot the ${opt.target} and get on the next ball (one way: ${spin}, cue ${stroke.speed} m/s).`,
+          aimDeg: s3.aimDeg,
+          stroke: s3.stroke,
+          target,
+          pocket: s3.pocket,
+          note: `Makeable: ${target}-ball, ${s3.cutDeg.toFixed(0)}° cut.`,
           satisfied: true,
         };
       }
     }
     if (Date.now() > deadline) break;
   }
-  const fb = fallback ?? { balls: randomLayout(table, R, 0, seed, ids, fixed), note: '', satisfied: false };
+  const fb = fallback ?? { balls: randomLayout(table, R, 0, seed, ids, fixed.filter((b) => b.id !== BLOCKER_ID)), note: '', satisfied: false };
   return { ...fb, note: 'Could not satisfy the mode in time — closest random layout shown. Try Next.', satisfied: false };
+}
+
+/** Move another (unlocked) ball just in front of the target on the cue line until the target is hidden. */
+function makeSnooker(table: Table, balls: BallPlacement[], target: number, R: number, rnd: () => number): BallPlacement[] | null {
+  const cue = balls.find((b) => b.id === 0)!;
+  const ob = balls.find((b) => b.id === target)!;
+  const movers = balls.filter((b) => b.id !== 0 && b.id !== target && !b.locked);
+  const d = Math.hypot(ob.x - cue.x, ob.y - cue.y);
+  if (!movers.length || d < 8 * R) return null;
+  const ux = (cue.x - ob.x) / d;
+  const uy = (cue.y - ob.y) / d;
+  for (let k = 0; k < 6; k++) {
+    const gap = 2 * R + 0.001 + rnd() * 0.03;
+    const side = (rnd() - 0.5) * R * 0.6;
+    const p = { x: ob.x + ux * gap - uy * side, y: ob.y + uy * gap + ux * side };
+    const mover = movers[Math.floor(rnd() * movers.length)];
+    if (!onCloth(table, p, R) || overlaps(balls, p, R, mover.id)) continue;
+    const out = balls.map((b) => (b.id === mover.id ? { ...b, x: p.x, y: p.y } : b));
+    if (!hittable(out, target, R)) return out;
+  }
+  return null;
+}
+
+/** Hittable but not makeable: add the grey blocker on the pot line if needed. */
+function makeSafety(
+  table: Table,
+  P: PhysicsParams,
+  balls: BallPlacement[],
+  target: number,
+  R: number,
+  rnd: () => number,
+  lockedBlocker?: BallPlacement,
+): BallPlacement[] | null {
+  if (lockedBlocker) {
+    const out = [...balls, lockedBlocker];
+    if (overlaps(balls, lockedBlocker, R)) return null;
+    return hittable(out, target, R) && makeableShots(table, P, out, [target]).length === 0 ? out : null;
+  }
+  const shots = makeableShots(table, P, balls, [target], 6);
+  if (shots.length === 0) return balls;
+  // one blocker can only cover one pocket: only try layouts with a single way in
+  const pockets = new Set(shots.map((s) => s.pocket));
+  if (pockets.size > 1) return null;
+  const ob = balls.find((b) => b.id === target)!;
+  const p = table.pockets.find((q) => q.id === shots[0].pocket)!;
+  const t = pocketTarget(table, p);
+  const l = Math.hypot(t.x - ob.x, t.y - ob.y);
+  for (let k = 0; k < 5; k++) {
+    const dist = Math.min(l - R, 3 * R + rnd() * 0.3);
+    if (dist < 3 * R) break;
+    const q = { x: ob.x + ((t.x - ob.x) / l) * dist, y: ob.y + ((t.y - ob.y) / l) * dist };
+    if (!onCloth(table, q, R) || overlaps(balls, q, R)) continue;
+    const out = [...balls, { id: BLOCKER_ID, ...q }];
+    if (hittable(out, target, R) && makeableShots(table, P, out, [target]).length === 0) return out;
+  }
+  return null;
 }

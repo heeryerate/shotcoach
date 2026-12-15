@@ -22,7 +22,8 @@
       </div>
       <div class="spacer"></div>
       <button id="shootBtn" class="primary" title="Shoot (Space)"><i>▶</i><span>Shoot</span></button>
-      <button id="resetBtn" title="Back to the set-up (R)"><i>↺</i><span>Reset</span></button>
+      <button id="undoBtn" title="Undo shot (Ctrl+Z)"><i>↶</i><span>Undo</span></button>
+      <button id="redoBtn" title="Redo shot (Ctrl+Shift+Z)"><i>↷</i><span>Redo</span></button>
       <button id="nextBtn" title="Next layout from the generator (N)"><i>⏭</i><span>Next</span></button>
       <div class="dd">
         <button id="exportBtn" title="Export / share"><i>⤓</i><span>Export</span></button>
@@ -41,7 +42,6 @@
     <main class="stage">
       <div class="canvas-wrap">
         <canvas id="table"></canvas>
-        <canvas id="spinCam" class="spincam" title="Spin cam: tap a ball on the table to follow it" hidden></canvas>
         <div id="toast" class="toast"></div>
       </div>
       <aside class="panel">
