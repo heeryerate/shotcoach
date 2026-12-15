@@ -131,8 +131,8 @@ a hint such as "raise elevation to ≥ 24°".
   - The scenario and link replay it.
 - Before any shot has been played, it captures the current set-up and its predicted shot.
 - Images and GIFs carry a strip with the stroke: tip, elevation and power.
-- They are kept small: the PNG is 1000 px wide; the GIF is 480 px at 15 fps, and stores only the pixels that change
-  between frames (typically under 150 KB).
+- Both are 1290 px wide, the width of the largest iPhone screen. The GIF runs at 15 fps and stores only the pixels
+  that change between frames, which keeps it small.
 **Share** (shown where the browser supports the Web Share API: iOS/Android, macOS Safari/Chrome, Windows Chrome/Edge)
 opens the system share sheet with one file: the image, the GIF or the scenario.
 - The scenario goes as a `.txt` copy where `.json` can't be shared, and Load scenario reads both.

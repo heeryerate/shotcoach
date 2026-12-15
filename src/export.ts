@@ -57,6 +57,9 @@ export function stamp() {
   return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
 }
 
+/** Export width in px: the widest iPhone screen (Pro Max, 1290 px), so images fill a phone at full sharpness. */
+export const EXPORT_WIDTH = 1290;
+
 /** Height of the strip under the table that shows the caption and the stroke (tip, elevation, power). */
 const stripH = (width: number) => Math.round(width * 0.075);
 
@@ -173,7 +176,7 @@ export async function exportPNG(
   shot: Shot,
   caption: string,
   look: Look = () => ({}),
-  width = 1000,
+  width = EXPORT_WIDTH,
 ): Promise<Blob> {
   const { v, c, ctx, height, tableH } = frameSetup(table, width);
   drawScene(ctx, v, balls, R, { ...look(null), prediction, showCue: shot });
@@ -197,7 +200,7 @@ export async function exportGIF(
   onProgress: (f: number) => void,
   opts: { width?: number; fps?: number; maxSeconds?: number } = {},
 ): Promise<Blob> {
-  const width = opts.width ?? 480;
+  const width = opts.width ?? EXPORT_WIDTH;
   const fps = opts.fps ?? 15;
   const maxSeconds = opts.maxSeconds ?? 6;
   const { v, ctx, height, tableH } = frameSetup(table, width, true);
