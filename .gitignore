@@ -1,3 +1,6 @@
 node_modules
 dist
 .DS_Store
+
+# reference pictures: kept locally, not used by the app
+references/pool-table-reference/images/
