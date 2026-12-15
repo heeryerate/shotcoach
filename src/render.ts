@@ -1,6 +1,7 @@
 import type { Shot } from './physics/collisions';
 import { TIP_PRESETS, TIP_RINGS, TIP_VIEW } from './tip';
 import { qaxis, qrot, type Quat } from './physics/orientation';
+import type { GridStyle } from './state';
 import { BLOCKER_ID, positionAt, type PathSegment, type SimResult } from './physics/simulate';
 import type { Table } from './physics/table';
 import type { BallPlacement } from './scenario';
@@ -88,7 +89,9 @@ export interface Overlay {
   /** orientation of object balls (rotating number / stripe) */
   orientOf?: ((id: number) => Quat | undefined) | null;
   caption?: string;
-  grid?: boolean;
+  grid?: GridStyle;
+  /** preview only the cue ball's path up to its first contact */
+  firstContactOnly?: boolean;
   cueStyle?: CueStyle;
   /** cue-ball orientation (body -> world) for its markings */
   cueOrient?: Quat;
@@ -110,6 +113,9 @@ function pathPoints(segs: PathSegment[]): [number, number][] {
 }
 
 /** Stroke a path; stretches in the air are dotted, landings get a small mark. */
+/** the part of a path up to time tEnd */
+const clipSegs = (segs: PathSegment[], tEnd: number) => segs.filter((s) => s.t0 <= tEnd).map((s) => (s.t1 > tEnd ? { ...s, t1: tEnd } : s));
+
 function strokeSegs(ctx: CanvasRenderingContext2D, v: View, segs: PathSegment[], dash: number[] = []) {
   let i = 0;
   while (i < segs.length) {
@@ -152,7 +158,7 @@ function strokePath(ctx: CanvasRenderingContext2D, v: View, pts: [number, number
   ctx.stroke();
 }
 
-export function drawTable(ctx: CanvasRenderingContext2D, v: View, grid = false) {
+export function drawTable(ctx: CanvasRenderingContext2D, v: View, grid: GridStyle = 'off') {
   const t = v.table;
   const s = v.scale;
   ctx.save();
@@ -209,7 +215,32 @@ export function drawTable(ctx: CanvasRenderingContext2D, v: View, grid = false) 
     for (const y of [-dm, t.W + dm]) dot(ctx, v, (t.L * i) / 8, y, 0.008 * s);
   }
   for (let i = 1; i < 4; i++) for (const x of [-dm, t.L + dm]) dot(ctx, v, x, (t.W * i) / 4, 0.008 * s);
-  if (grid) {
+  if (grid === 'diagonal' || grid === 'both') {
+    // lines through the diamond points at the diamond-grid diagonal (45° on a 2:1 table):
+    // in diamond units (u = x/dx, w = y/dy) the families u - w = k and u + w = k
+    const dx = t.L / 8;
+    const dy = t.W / 4;
+    ctx.strokeStyle = 'rgba(255,255,255,0.09)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let k = -4; k <= 8; k++) {
+      if (k > -4 && k < 8) {
+        const w0 = Math.max(0, -k);
+        const w1 = Math.min(4, 8 - k);
+        ctx.moveTo(...v.toScreen((k + w0) * dx, w0 * dy));
+        ctx.lineTo(...v.toScreen((k + w1) * dx, w1 * dy));
+      }
+      const c = k + 4; // u + w = c, c in 1..11
+      if (c > 0 && c < 12) {
+        const w0 = Math.max(0, c - 8);
+        const w1 = Math.min(4, c);
+        ctx.moveTo(...v.toScreen((c - w0) * dx, w0 * dy));
+        ctx.lineTo(...v.toScreen((c - w1) * dx, w1 * dy));
+      }
+    }
+    ctx.stroke();
+  }
+  if (grid === 'diamond' || grid === 'both') {
     ctx.strokeStyle = 'rgba(255,255,255,0.13)';
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -598,7 +629,11 @@ export function drawScene(
   const cueLook = (extra: BallLook = {}): BallLook => ({ cueStyle: o.cueStyle, orient: o.cueOrient, ...extra });
 
   if (pred && o.animT == null) {
-    for (const [id, segs] of pred.paths) {
+    const first = pred.events.find((e) => e.type === 'ball' && (e.a === 0 || e.b === 0));
+    const only = !!o.firstContactOnly;
+    for (const [id, all] of pred.paths) {
+      if (only && id !== 0) continue;
+      const segs = only && first ? clipSegs(all, first.t) : all;
       if (segs.length === 0) continue;
       ctx.save();
       ctx.lineWidth = id === 0 ? 2 : 2.5;
@@ -607,24 +642,23 @@ export function drawScene(
       strokeSegs(ctx, v, segs, id === 0 ? [7, 4] : []);
       ctx.restore();
     }
-    const first = pred.events.find((e) => e.type === 'ball');
     if (first && first.type === 'ball') {
       const [gx, gy] = first.a === 0 ? [first.ax, first.ay] : [first.bx, first.by];
       drawGhost(ctx, v, gx, gy, R, 'rgba(255,255,255,0.85)');
     }
-    for (const f of pred.final) {
+    for (const f of only ? [] : pred.final) {
       const s0 = pred.start.find((b) => b.id === f.id)!;
       if (f.state === 'pocketed' || (Math.abs(f.x - s0.x) < 1e-6 && Math.abs(f.y - s0.y) < 1e-6)) continue;
       drawBall(ctx, v, f.id, f.x, f.y, R, 0.45, f.id === 0 ? { cueStyle: 'white' } : {});
     }
     ctx.fillStyle = 'rgba(255,255,255,0.6)';
-    for (const e of pred.events) if (e.type === 'cushion') dot(ctx, v, e.x, e.y, 2.5);
+    for (const e of pred.events) if (e.type === 'cushion' && (!only || !first || e.t < first.t)) dot(ctx, v, e.x, e.y, 2.5);
   }
 
   if (pred && o.animT != null) {
     for (const [id, segs] of pred.paths) {
       if (segs.length === 0) continue;
-      const done = segs.filter((s) => s.t0 <= o.animT!).map((s) => (s.t1 > o.animT! ? { ...s, t1: o.animT! } : s));
+      const done = clipSegs(segs, o.animT);
       ctx.save();
       ctx.globalAlpha = 0.5;
       ctx.lineWidth = 1.5;

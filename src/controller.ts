@@ -9,7 +9,7 @@ import { buildTrack, omegaAt, orientationAt, type Quat } from './physics/orienta
 import { BLOCKER_ID, simulate } from './physics/simulate';
 import { makeTable, POCKET_NAMES, TABLE_SPECS, type PocketId } from './physics/table';
 import { clampElev, clampTip } from './tip';
-import { generate, type BallCount, type GenMode, type GenSet } from './generator';
+import { GEN_MODES, GEN_SETS, generate, type BallCount, type GenMode, type GenSet } from './generator';
 import { DEFAULT_CUE_ORIENT, drawScene, OBJ_ORIENT, View, type Overlay } from './render';
 import { DEFAULT_SHOT, headSpot, toHash, toJSON, type BallPlacement, type Scenario } from './scenario';
 import * as H from './history';
@@ -76,7 +76,7 @@ export function orientAt(id: number, t: number | null): Quat {
 /** Ball decorations for a moment of the shot (null = set-up). */
 export function look(t: number | null): Partial<Overlay> {
   const s = st.settings;
-  const o: Partial<Overlay> = { grid: s.grid, cueStyle: s.cueStyle, cueOrient: DEFAULT_CUE_ORIENT };
+  const o: Partial<Overlay> = { grid: s.grid, firstContactOnly: s.firstContactOnly, cueStyle: s.cueStyle, cueOrient: DEFAULT_CUE_ORIENT };
   const p = st.prediction;
   if (t != null && p && s.rotatingMarks) o.cueOrient = orientAt(0, t);
   if (s.rotateObjects) o.orientOf = (id) => orientAt(id, t);
@@ -198,6 +198,16 @@ export function restartGame() {
 }
 
 export const gameStatus = () => (st.game ? statusLine(st.game, st.balls) : '');
+
+/** What is being played: layout set, plus its mode (2-/3-ball) or ball count (8-/9-ball random). */
+export function layoutLabel(): string {
+  const info = GEN_SETS.find((s) => s.key === st.layoutSet);
+  if (!info) return 'Custom layout';
+  const parts = [info.name];
+  if (info.modes) parts.push(GEN_MODES.find((m) => m.key === st.gen.mode)?.name ?? '');
+  if (info.maxBalls) parts.push(st.gen.count === 'random' ? 'random count' : `${st.gen.count} ball${st.gen.count === 1 ? '' : 's'}`);
+  return parts.filter(Boolean).join(' · ');
+}
 
 /** The notice after an illegal shot / game end: keep the result, or take the shot back. */
 export function resolveVerdict(choice: 'continue' | 'reset') {

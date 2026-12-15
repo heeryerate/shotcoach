@@ -11,12 +11,17 @@ import type { CueBlock } from './physics/cue';
 import type { PhysicsPreset } from './physicsPresets';
 import type { GameState, Verdict } from './rules';
 
+export type GridStyle = 'off' | 'diamond' | 'diagonal' | 'both';
+
 export interface Settings {
   tableKey: string;
   cueStyle: CueStyle;
   rotatingMarks: boolean;
   spinArrows: boolean;
-  grid: boolean;
+  /** cloth grid: lines between the diamonds, 45° diagonals through them, or both */
+  grid: GridStyle;
+  /** preview only the cue ball's path up to the first ball it touches */
+  firstContactOnly: boolean;
   playback: number;
   /** numbers and stripes turn with the balls */
   rotateObjects: boolean;
@@ -37,14 +42,15 @@ export const DEFAULT_SETTINGS: Settings = {
   cueStyle: 'dots',
   rotatingMarks: true,
   spinArrows: true,
-  grid: false,
+  grid: 'off',
+  firstContactOnly: false,
   playback: 1,
   rotateObjects: true,
   keepPotLine: true,
   rules: 'auto',
   players: 1,
   jumpFoul: false,
-  settingsVersion: 3,
+  settingsVersion: 4,
 };
 
 export interface State {

@@ -1,55 +1,66 @@
 import * as C from '../../controller';
 import { TABLE_SPECS } from '../../physics/table';
-import { emit, KEYS, on, saveJSON, st } from '../../state';
+import { emit, KEYS, on, saveJSON, st, type Settings } from '../../state';
+
+type Choice = [value: string, label: string];
+/** a radio list for a pick-one setting */
+const radios = (name: string, choices: Choice[]) =>
+  `<div class="opts">${choices.map(([v, l]) => `<label><input type="radio" name="${name}" value="${v}" /> ${l}</label>`).join('')}</div>`;
+/** a checkbox for an on/off setting */
+const check = (id: string, label: string) => `<label><input type="checkbox" id="${id}" /> ${label}</label>`;
 
 export function initSettingsTab(root: HTMLElement) {
   root.innerHTML = `
     <h3>Table</h3>
-    <div class="row"><select id="setTable" style="flex:1">
-      ${Object.entries(TABLE_SPECS).map(([k, v]) => `<option value="${k}">${v.name}</option>`).join('')}
-    </select></div>
-    <label class="opts"><span><input type="checkbox" id="setGrid" /> Diamond grid on the cloth</span></label>
+    ${radios('setTable', Object.entries(TABLE_SPECS).map(([k, v]) => [k, v.name]))}
+    <h3>Cloth grid</h3>
+    ${radios('setGrid', [
+      ['off', 'Off'],
+      ['diamond', 'Diamond grid'],
+      ['diagonal', 'Diagonal grid'],
+      ['both', 'Both'],
+    ])}
 
     <h3>Cue ball style</h3>
-    <div class="opts">
-      <label><input type="radio" name="cueStyle" value="white" /> Pure white</label>
-      <label><input type="radio" name="cueStyle" value="dots" /> White with red dots</label>
-      <label><input type="radio" name="cueStyle" value="half" /> Half red, half white</label>
-    </div>
+    ${radios('cueStyle', [
+      ['white', 'Pure white'],
+      ['dots', 'White with red dots'],
+      ['half', 'Half red, half white'],
+    ])}
+
+    <h3>Paths</h3>
+    <div class="opts">${check('setFirstOnly', "Only show the cue ball's path to the first ball it touches")}</div>
 
     <h3>Spin indicators</h3>
     <div class="opts">
-      <label><input type="checkbox" id="setMarks" /> Rotating cue ball marks</label>
-      <label><input type="checkbox" id="setArrows" /> Spin arrows</label>
-      <label><input type="checkbox" id="setRotObj" /> Rotating object balls</label>
+      ${check('setMarks', 'Rotating cue ball marks')}
+      ${check('setArrows', 'Spin arrows')}
+      ${check('setRotObj', 'Rotating object balls')}
     </div>
 
     <h3>Aiming</h3>
-    <div class="opts">
-      <label><input type="checkbox" id="setKeepLine" /> Keep pot line when changing tip / power / elevation</label>
-    </div>
+    <div class="opts">${check('setKeepLine', 'Keep pot line when changing tip / power / elevation')}</div>
 
     <h3>Rules (APA)</h3>
-    <div class="row"><select id="setRules" style="flex:1">
-      <option value="auto">Auto: 8-ball layouts → 8-ball, others → 9-ball</option>
-      <option value="8">8-ball</option>
-      <option value="9">9-ball (rotation)</option>
-      <option value="off">Off</option>
-    </select></div>
-    <div class="row"><select id="setPlayers" style="flex:1">
-      <option value="1">Solo practice</option>
-      <option value="2">Two players, alternating</option>
-    </select></div>
-    <div class="opts">
-      <label><input type="checkbox" id="setJumpFoul" /> Jumping over a ball is a foul</label>
-    </div>
+    ${radios('setRules', [
+      ['auto', 'Auto: 8-ball layouts → 8-ball, others → 9-ball'],
+      ['8', '8-ball'],
+      ['9', '9-ball (rotation)'],
+      ['off', 'Off'],
+    ])}
+    <h3>Players</h3>
+    ${radios('setPlayers', [
+      ['1', 'Solo practice'],
+      ['2', 'Two players, alternating'],
+    ])}
+    <div class="opts">${check('setJumpFoul', 'Jumping over a ball is a foul')}</div>
 
     <h3>Playback</h3>
-    <div class="row"><select id="setPlayback">
-      <option value="1">1× real time</option>
-      <option value="0.5">0.5× slow</option>
-      <option value="0.25">0.25× slow-mo</option>
-    </select></div>
+    ${radios('setPlayback', [
+      ['1', '1× real time'],
+      ['0.5', '0.5× slow'],
+      ['0.25', '0.25× slow-mo'],
+    ])}
   `;
   const q = <T extends HTMLElement>(sel: string) => root.querySelector(sel) as T;
   const s = () => st.settings;
@@ -58,58 +69,59 @@ export function initSettingsTab(root: HTMLElement) {
     emit('settings');
     C.requestDraw();
   };
+  const onRadio = (name: string, fn: (v: string) => void) =>
+    root.querySelectorAll<HTMLInputElement>(`input[name=${name}]`).forEach((r) => r.addEventListener('change', () => r.checked && fn(r.value)));
+  const setRadio = (name: string, v: string) =>
+    root.querySelectorAll<HTMLInputElement>(`input[name=${name}]`).forEach((r) => (r.checked = r.value === v));
 
-  q<HTMLSelectElement>('#setTable').addEventListener('change', (e) => C.setTable((e.target as HTMLSelectElement).value, true));
-  q<HTMLInputElement>('#setGrid').addEventListener('change', (e) => {
-    s().grid = (e.target as HTMLInputElement).checked;
+  onRadio('setTable', (v) => C.setTable(v, true));
+  onRadio('setGrid', (v) => {
+    s().grid = v as Settings['grid'];
     changed();
   });
-  root.querySelectorAll<HTMLInputElement>('input[name=cueStyle]').forEach((r) =>
-    r.addEventListener('change', () => {
-      s().cueStyle = r.value as never;
-      changed();
-    }),
-  );
-  const bool = (id: string, key: 'rotatingMarks' | 'spinArrows' | 'rotateObjects' | 'keepPotLine') =>
-    q<HTMLInputElement>(id).addEventListener('change', (e) => {
+  onRadio('cueStyle', (v) => {
+    s().cueStyle = v as Settings['cueStyle'];
+    changed();
+  });
+  onRadio('setRules', (v) => {
+    s().rules = v as Settings['rules'];
+    changed();
+    C.restartGame();
+  });
+  onRadio('setPlayers', (v) => {
+    s().players = Number(v) as 1 | 2;
+    changed();
+    C.restartGame();
+  });
+  onRadio('setPlayback', (v) => {
+    s().playback = parseFloat(v);
+    changed();
+  });
+  const bool = (id: string, key: 'rotatingMarks' | 'spinArrows' | 'rotateObjects' | 'keepPotLine' | 'jumpFoul' | 'firstContactOnly', after?: () => void) =>
+    q<HTMLInputElement>(`#${id}`).addEventListener('change', (e) => {
       s()[key] = (e.target as HTMLInputElement).checked;
       changed();
+      after?.();
     });
-  bool('#setMarks', 'rotatingMarks');
-  bool('#setArrows', 'spinArrows');
-  bool('#setRotObj', 'rotateObjects');
-  bool('#setKeepLine', 'keepPotLine');
-  q<HTMLSelectElement>('#setRules').addEventListener('change', (e) => {
-    s().rules = (e.target as HTMLSelectElement).value as never;
-    changed();
-    C.restartGame();
-  });
-  q<HTMLSelectElement>('#setPlayers').addEventListener('change', (e) => {
-    s().players = Number((e.target as HTMLSelectElement).value) as 1 | 2;
-    changed();
-    C.restartGame();
-  });
-  q<HTMLInputElement>('#setJumpFoul').addEventListener('change', (e) => {
-    s().jumpFoul = (e.target as HTMLInputElement).checked;
-    changed();
-    C.requestSim();
-  });
-  q<HTMLSelectElement>('#setPlayback').addEventListener('change', (e) => {
-    s().playback = parseFloat((e.target as HTMLSelectElement).value);
-    changed();
-  });
+  bool('setMarks', 'rotatingMarks');
+  bool('setArrows', 'spinArrows');
+  bool('setRotObj', 'rotateObjects');
+  bool('setKeepLine', 'keepPotLine');
+  bool('setFirstOnly', 'firstContactOnly');
+  bool('setJumpFoul', 'jumpFoul', () => C.requestSim());
 
   function sync() {
-    q<HTMLSelectElement>('#setTable').value = s().tableKey;
-    q<HTMLInputElement>('#setGrid').checked = s().grid;
-    root.querySelectorAll<HTMLInputElement>('input[name=cueStyle]').forEach((r) => (r.checked = r.value === s().cueStyle));
+    setRadio('setTable', s().tableKey);
+    setRadio('setGrid', s().grid);
+    setRadio('cueStyle', s().cueStyle);
+    setRadio('setRules', s().rules);
+    setRadio('setPlayers', String(s().players));
+    setRadio('setPlayback', String(s().playback));
     q<HTMLInputElement>('#setMarks').checked = s().rotatingMarks;
     q<HTMLInputElement>('#setArrows').checked = s().spinArrows;
     q<HTMLInputElement>('#setRotObj').checked = s().rotateObjects;
     q<HTMLInputElement>('#setKeepLine').checked = s().keepPotLine;
-    q<HTMLSelectElement>('#setPlayback').value = String(s().playback);
-    q<HTMLSelectElement>('#setRules').value = s().rules;
-    q<HTMLSelectElement>('#setPlayers').value = String(s().players);
+    q<HTMLInputElement>('#setFirstOnly').checked = s().firstContactOnly;
     q<HTMLInputElement>('#setJumpFoul').checked = s().jumpFoul;
   }
   on((t) => {

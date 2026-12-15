@@ -75,8 +75,14 @@ button i + span {
 }
 .brand {
   font-weight: 800;
+  font-size: 17px;
+  letter-spacing: 0.2px;
+  color: #fff;
+  margin-right: 6px;
+  white-space: nowrap;
+}
+.brand span {
   color: var(--gold);
-  margin-right: 4px;
 }
 .spacer {
   flex: 1;
@@ -274,9 +280,15 @@ button i + span {
     padding-left: 6px;
     padding-right: 6px;
   }
-  .topbar button span,
-  .brand {
+  .topbar button span {
     display: none;
+  }
+  .brand {
+    font-size: 15px;
+  }
+  .seg .seg-select {
+    max-width: 44px;
+    padding: 0 4px;
   }
   .topbar button i + span {
     margin: 0;
@@ -505,4 +517,32 @@ input[type='number'] {
   display: flex;
   gap: 8px;
   justify-content: flex-end;
+}
+
+.layout-chip {
+  color: var(--gold);
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.chips label {
+  cursor: pointer;
+}
+.chips input {
+  display: none;
+}
+.chips span {
+  display: inline-block;
+  min-width: 28px;
+  text-align: center;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 13px;
+}
+.chips input:checked + span {
+  border-color: var(--gold);
+  color: var(--gold);
 }

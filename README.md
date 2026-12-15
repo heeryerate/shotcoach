@@ -35,7 +35,7 @@ All constants live in `params.ts` and are editable in the app
 (Physics panel) — real tables differ mainly in cloth speed, ball cleanliness
 (throw) and cushions, so calibration matters more than model choice.
 
-## App (v0.7)
+## App (v0.8)
 
 **Main screen**: the table plus a right-hand panel:
 - **Tip**: tap one of the 25 presets (centre plus 3 rings × 8 directions) or drag to any point. Double-tap to centre.
@@ -64,7 +64,15 @@ numbers. **Continue** applies the penalty (ball in hand in Move mode, a fouled 9
   early, wrong-pocket, fouled or off-table 8 loses;
 - balls off the table are spotted on the foot spot.
 
-Settings: Rules (Auto / 8-ball / 9-ball / Off), Players (Solo practice / Two players alternating), jump foul.
+Settings (all radio lists and checkboxes):
+- table size and cloth grid (Off / Diamond / Diagonal / Both);
+- cue ball style;
+- "only show the cue ball's path to the first ball it touches";
+- spin indicators and keep pot line;
+- Rules (Auto / 8-ball / 9-ball / Off), Players (Solo practice / Two players alternating), jump foul;
+- playback speed.
+
+The chip at the bottom left shows the layout being played (e.g. "3-ball · Safety", "9-ball random · 5 balls").
 
 **Cue stick check** (from 10° of elevation up; shallower cues are not checked): if the stick would hit a ball behind the cue ball, the cue turns red and the shot is refused, with
 a hint such as "raise elevation to ≥ 24°".
@@ -92,7 +100,7 @@ a hint such as "raise elevation to ≥ 24°".
     pocketed it goes back on the foot spot.
   - 8-ball and 9-ball random: the number of object balls is a choice (8-ball 1–15, 9-ball 1–9) or random.
     The 8 (or 9) is always on the table.
-  - Seeded and reproducible. The menu stays open while you pick the layout and its options; tap the table or ✕ to close it.
+  - The menu stays open while you pick the layout and its options; tap the table or ✕ to close it.
   - **Lock** balls (🔒, long-press in Move mode, or double-click) and the generator places the rest. **Next** = new layout.
 - *Calibration*: built-in physics presets (approximate starting points) plus your own: save, update, remove.
   Includes slate bounce restitution and friction (jump height).

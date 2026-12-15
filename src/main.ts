@@ -17,6 +17,13 @@ if ((savedSettings.settingsVersion ?? 1) < DEFAULT_SETTINGS.settingsVersion) {
   Object.assign(st.settings, { rotatingMarks: true, spinArrows: true, rotateObjects: true, settingsVersion: DEFAULT_SETTINGS.settingsVersion });
   // v3 added the APA rules settings (defaults come from DEFAULT_SETTINGS)
 }
+// v4: the grid became a style (boolean -> 'diamond' / 'off')
+{
+  const g = st.settings.grid as unknown;
+  if (typeof g === 'boolean') st.settings.grid = g ? 'diamond' : 'off';
+  if (!['off', 'diamond', 'diagonal', 'both'].includes(st.settings.grid)) st.settings.grid = 'off';
+  st.settings.settingsVersion = DEFAULT_SETTINGS.settingsVersion;
+}
 for (const k of ['tipDot', 'spinCam'] as const) delete (st.settings as unknown as Record<string, unknown>)[k];
 const gen = loadJSON<{ set: GenSet; mode: GenMode; count?: BallCount }>(KEYS.gen);
 if (gen && GEN_SETS.some((s) => s.key === gen.set)) st.gen.set = gen.set;
