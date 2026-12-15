@@ -16,6 +16,7 @@ const PARAM_UI: { key: keyof PhysicsParams; label: string; step: number; }[] = [
   { key: 'cueMass', label: 'Cue mass (kg)', step: 0.01 },
   { key: 'eSlate', label: 'Slate bounce restitution', step: 0.02 },
   { key: 'muSlate', label: 'Slate bounce friction', step: 0.01 },
+  { key: 'muSlateStrike', label: 'Slate friction at the hit (less = more massé curve)', step: 0.01 },
 ];
 
 export function initCalibrationTab(root: HTMLElement) {

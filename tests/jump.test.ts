@@ -80,4 +80,44 @@ describe('massé', () => {
   it('an elevated cue curves far more than a level one', () => {
     expect(Math.abs(lateral(0.3, 60))).toBeGreaterThan(3 * Math.abs(lateral(0.3, 0)));
   });
+
+  it('curves on the cloth after landing: a long sliding phase, no sudden turn', () => {
+    const cue = makeBall(0, 0.4, T.W / 2);
+    const res = simulate(T, [cue], 0, shot({ speed: 3, tipX: 0.5, elevDeg: 45 }), P);
+    const segs = res.paths.get(0)!;
+    const slide = segs.filter((s) => s.state === 'sliding').reduce((a, s) => a + s.t1 - s.t0, 0);
+    expect(slide).toBeGreaterThan(0.1);
+    // once back on the cloth, the heading changes gradually, never by a kink
+    const t0 = segs.find((s) => s.state === 'sliding')!.t0;
+    const dir = (t: number) => {
+      const a = positionAt(res, 0, t);
+      const b = positionAt(res, 0, t + 0.005);
+      return Math.atan2(b.y - a.y, b.x - a.x);
+    };
+    let total = 0;
+    for (let t = t0; t < t0 + 0.2; t += 0.005) {
+      const d = Math.abs(dir(t + 0.005) - dir(t));
+      expect(d).toBeLessThan((2 * Math.PI) / 180);
+      total += d;
+    }
+    expect(total).toBeGreaterThan((5 * Math.PI) / 180); // it really bends
+  });
+
+  it('escapes a snooker: a massé curves round the blocker (not over it) into the object ball', () => {
+    const y = T.W / 2;
+    const mk = () => [makeBall(0, 0.5, y), makeBall(16, 0.75, y), makeBall(1, 1.3, y)];
+    const run = (s: ReturnType<typeof shot>) => {
+      const res = simulate(T, mk(), 0, s, P);
+      const ev = res.events.find((e) => e.type === 'ball' && (e.a === 0 || e.b === 0));
+      return { first: ev && ev.type === 'ball' ? (ev.a === 0 ? ev.b : ev.a) : undefined, hop: maxHeight(res, 0) };
+    };
+    expect(run(shot({ speed: 2 })).first).toBe(16);
+    const escapes = [];
+    for (let aim = 10; aim <= 30; aim += 0.5) {
+      const r = run(shot({ aimDeg: aim, speed: 2, tipX: 0.6, elevDeg: 45 }));
+      if (r.first === 1) escapes.push(r);
+    }
+    expect(escapes.length).toBeGreaterThan(0);
+    for (const r of escapes) expect(r.hop).toBeLessThan(R); // far too low to clear the blocker
+  });
 });

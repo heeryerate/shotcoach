@@ -48,14 +48,15 @@ export function isTranslating(b: Ball): boolean {
 }
 
 /** Below this rebound speed a bouncing ball is treated as back on the cloth. */
-export const VZ_MIN = 0.05; // m/s
+/** About a 3 mm hop: anything lower stays on the cloth (and keeps sliding / curving). */
+export const VZ_MIN = 0.25; // m/s
 
 /**
  * Ball hitting the slate from above at vertical speed b.vz (< 0). Restitution
  * on the normal, Coulomb friction (capped at the impulse that stops the slip)
  * on the contact point. Leaves the ball airborne or back on the cloth.
  */
-export function slateBounce(b: Ball, P: PhysicsParams): void {
+export function slateBounce(b: Ball, P: PhysicsParams, mu = P.muSlate): void {
   const R = P.R;
   const m = P.m;
   const I = 0.4 * m * R * R;
@@ -64,7 +65,7 @@ export function slateBounce(b: Ball, P: PhysicsParams): void {
   const [ux, uy] = slip(b, R);
   const u = Math.hypot(ux, uy);
   if (u > 1e-12 && Pn > 0) {
-    const F = Math.min(P.muSlate * Pn, (2 * m * u) / 7);
+    const F = Math.min(mu * Pn, (2 * m * u) / 7);
     const Fx = (-F * ux) / u;
     const Fy = (-F * uy) / u;
     b.vx += Fx / m;

@@ -21,6 +21,7 @@ exact roots of quadratic/quartic polynomials, so there is no time-step error.
 | Cloth motion | sliding / rolling / spinning friction, closed form |
 | Cue strike | impulse along the cue axis at the tip contact point; tip restitution, cue mass, elevation (swerve/massé) |
 | Jumps | an elevated cue drives the ball into the slate; it bounces up (restitution + cloth friction), flies ballistically, bounces again until it settles. Airborne balls collide in 3D (fly over a blocker) and leave the table if they clear the rail |
+| Massé / swerve | the slate reaction at the hit is frictionless by default (`muSlateStrike` = 0, the Alciatore / pooltool convention), so the ball keeps its massé spin and curves on a parabola while it slides. Hops lower than ~3 mm stay on the cloth |
 | Squirt | end-mass model (Alciatore TP A.31), tunable shaft end mass |
 | Ball-ball | restitution + speed-dependent friction μ(v) (Alciatore) on full 3D contact slip → cut- and spin-induced throw, spin transfer |
 | Cushions | Han (2005), nose height 63.5% of ball diameter, Coulomb stick/slip |
@@ -29,7 +30,7 @@ exact roots of quadratic/quartic polynomials, so there is no time-step error.
 Validated in `tests/physics.test.ts`: rolling distance, 5/7 rule, stop shot,
 draw/follow, tangent line (stun), 30° rule (rolling), throw magnitude and its
 english dependence, rail rebound, pocket capture, exact-aim solver.
-`tests/jump.test.ts`: jump height, bounce, flying over a ball, off the table, massé curve direction.
+`tests/jump.test.ts`: jump height, bounce, flying over a ball, off the table, massé curve direction, a smooth curve after landing, a snooker escaped round (not over) the blocker.
 
 All constants live in `params.ts` and are editable in the app
 (Physics panel) — real tables differ mainly in cloth speed, ball cleanliness

@@ -92,7 +92,7 @@ export function strike(ball: Ball, shot: Shot, P: PhysicsParams): StrikeInfo {
   ball.z = 0;
   ball.vz = (J * j[2]) / m;
   ball.state = 'sliding';
-  if (ball.vz < -1e-9) slateBounce(ball, P);
+  if (ball.vz < -1e-9) slateBounce(ball, P, P.muSlateStrike ?? 0);
   else {
     ball.vz = 0;
     classify(ball, P);

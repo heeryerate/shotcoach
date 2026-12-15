@@ -40,6 +40,12 @@ export interface PhysicsParams {
   eSlate: number;
   /** ball-cloth friction during a bounce on the slate */
   muSlate: number;
+  /**
+   * ball-cloth friction during the slate reaction that comes with an elevated
+   * cue hit. The standard massé model (Alciatore; pooltool) takes it as 0, so
+   * the ball keeps its massé spin and curves on a parabola afterwards.
+   */
+  muSlateStrike: number;
 }
 
 export const DEFAULT_PARAMS: PhysicsParams = {
@@ -61,4 +67,5 @@ export const DEFAULT_PARAMS: PhysicsParams = {
   endMass: 0.008,
   eSlate: 0.5,
   muSlate: 0.2,
+  muSlateStrike: 0,
 };

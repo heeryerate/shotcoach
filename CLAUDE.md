@@ -23,7 +23,9 @@ Target: web first, then iOS via Capacitor. See README.md for features/roadmap.
   `solveAim` + `simulate`. It returns the verified aim **and** stroke; keep them together or the shot won't work.
 - `src/physicsPresets.ts`: built-in plus user presets (pure list functions plus storage helpers).
 - Airborne balls (`state: 'airborne'`, `Ball.z` = height of the ball bottom, `vz`) come from elevated strikes via
-  `slateBounce`. The ball-ball quartic includes z terms. Pockets only capture grounded balls (and landings).
+  `slateBounce`. The bounce at the hit uses `muSlateStrike` (default 0), not `muSlate`: with friction there the
+  massé spin dies in one instant and the path kinks instead of curving. `VZ_MIN` (0.25 m/s, ~3 mm) keeps tiny hops
+  on the cloth. The ball-ball quartic includes z terms. Pockets only capture grounded balls (and landings).
   A ball whose bottom is above the rail top at a cushion is removed with an `offTable` event.
 - Play continues: `finishShot` (controller) commits the final positions to `st.balls` and to the pure undo/redo
   stack in `src/history.ts`. `setLayout` resets that stack.
