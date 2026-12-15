@@ -396,6 +396,7 @@ export function shoot() {
     return;
   }
   H.touch(hist, snapshot()); // keep edits made since the last shot
+  st.lastShot = { tableKey: st.settings.tableKey, balls: st.balls.map((b) => ({ ...b })), shot: { ...st.shot }, result: st.prediction! };
   st.phase = 'animating';
   st.animT = 0;
   emit('phase');
@@ -728,12 +729,10 @@ function lookFor(res: SimResult | null, shot: Shot): (t: number | null) => Parti
  * its predicted shot.
  */
 export function exportSource() {
-  if (H.canUndo(hist)) {
-    const prev = hist.states[hist.index - 1];
-    const balls = prev.balls.map((b) => ({ ...b }));
-    const shot = { ...prev.shot };
-    const result = balls.some((b) => b.id === 0) ? simulate(st.table, toBalls(balls), 0, shot, st.params) : null;
-    return { balls, shot, result, look: lookFor(result, shot), caption: captionFor(shot), scenario: scenario(balls, shot), latest: true };
+  const l = st.lastShot;
+  if (l && l.tableKey === st.settings.tableKey) {
+    const balls = l.balls.map((b) => ({ ...b }));
+    return { balls, shot: { ...l.shot }, result: l.result, look: lookFor(l.result, l.shot), caption: captionFor(l.shot), scenario: scenario(balls, l.shot), latest: true };
   }
   return { balls: st.balls, shot: { ...st.shot }, result: st.prediction, look, caption: caption(), scenario: scenario(), latest: false };
 }
@@ -755,7 +754,8 @@ export function caption() {
   return captionFor(st.shot);
 }
 function captionFor(s: Shot) {
-  return `ShotCoach · aim ${s.aimDeg.toFixed(1)}° · tip ${s.tipX.toFixed(2)},${s.tipY.toFixed(2)} · cue ${s.speed.toFixed(1)} m/s${s.elevDeg ? ` · elev ${s.elevDeg}°` : ''}`;
+  // power and elevation are drawn beside it in the export strip
+  return `ShotCoach · aim ${s.aimDeg.toFixed(1)}° · tip ${s.tipX.toFixed(2)}, ${s.tipY.toFixed(2)}`;
 }
 
 // ---------------- toast ----------------

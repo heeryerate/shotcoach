@@ -26,19 +26,12 @@
       <button id="nextBtn" title="Next layout from the generator (N)"><i>⏭</i><span>Next</span></button>
       <div class="dd">
         <button id="exportBtn" title="Export / share"><i>⤓</i><span>Export</span></button>
-        <div id="exportMenu" class="dd-menu" hidden>
-          <div class="share-items">
-            <button data-x="share-png">Share image…</button>
-            <button data-x="share-gif">Share GIF…</button>
-            <button data-x="share-json">Share scenario (JSON)…</button>
-            <button data-x="share-link">Share link…</button>
-            <hr />
-          </div>
-          <button data-x="png">PNG image</button>
-          <button data-x="gif">Animated GIF</button>
-          <button data-x="json">Save scenario (JSON)</button>
-          <button data-x="load">Load scenario…</button>
-          <button data-x="link">Copy share link</button>
+        <div id="exportMenu" class="dd-menu export-menu" hidden>
+          <div id="exportWhat" class="x-what">Latest shot</div>
+          <div class="x-row"><span>Image</span><button data-x="share-png" class="x-share">Share</button><button data-x="png">Save</button></div>
+          <div class="x-row"><span>GIF</span><button data-x="share-gif" class="x-share">Share</button><button data-x="gif">Save</button></div>
+          <div class="x-row"><span>Scenario</span><button data-x="share-json" class="x-share">Share</button><button data-x="json">Save</button></div>
+          <div class="x-row x-misc"><button data-x="link">Copy link</button><button data-x="load">Load…</button></div>
         </div>
       </div>
       <button id="menuBtn" title="Menu"><i>☰</i></button>

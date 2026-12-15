@@ -77,6 +77,8 @@ export interface State {
   /** target + pocket fixed: the aim follows stroke changes when keepPotLine is on */
   potLock: { target: number; pocket: PocketId } | null;
   prediction: SimResult | null;
+  /** the shot last played (its start position, stroke and result): what PNG / GIF / JSON export */
+  lastShot: { tableKey: string; balls: BallPlacement[]; shot: Shot; result: SimResult } | null;
   /** per-ball orientation tracks for the current prediction (built lazily) */
   tracks: Map<number, OrientationTrack>;
   /** the cue stick would hit a ball: shot not allowed */
@@ -109,6 +111,7 @@ export const st: State = {
   potOptions: null,
   potLock: null,
   prediction: null,
+  lastShot: null,
   tracks: new Map(),
   cueBlock: null,
   phase: 'setup',

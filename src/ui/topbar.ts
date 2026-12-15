@@ -81,6 +81,7 @@ function initExport() {
   btn.addEventListener('click', (e) => {
     e.stopPropagation();
     menu.hidden = !menu.hidden;
+    if (!menu.hidden) $('exportWhat').textContent = C.exportSource().latest ? 'Latest shot played' : 'Current set-up (no shot played yet)';
   });
   document.addEventListener('click', () => (menu.hidden = true));
 
@@ -118,7 +119,7 @@ function initExport() {
   const linkURL = () => `${location.origin}${location.pathname}#${toHash(C.exportSource().scenario)}`;
 
   // ---- sharing through the OS share sheet ----
-  $('exportMenu').querySelector<HTMLElement>('.share-items')!.hidden = !shareSupported();
+  menu.classList.toggle('no-share', !shareSupported());
   const ready = $<HTMLButtonElement>('shareReady');
   let readyTimer = 0;
   let pending: File[] | null = null;
@@ -130,7 +131,7 @@ function initExport() {
   ready.addEventListener('click', async () => {
     const files = pending;
     hideReady();
-    if (files) await finish(await shareFiles(files, 'ShotCoach'), files);
+    if (files) await finish(await shareFiles(files), files);
   });
   /** after a share attempt: offer a fresh tap if the first one expired, or fall back to a download */
   async function finish(r: ShareResult, files: File[]) {
@@ -148,15 +149,18 @@ function initExport() {
   }
   async function shareBlob(blob: Blob, name: string, alt?: File) {
     const file = new File([blob], name, { type: blob.type });
-    let r = await shareFiles([file], 'ShotCoach');
+    let r = await shareFiles([file]);
     // Chrome won't share application/json: retry the same content as text/plain
-    if (r === 'unsupported' && alt) r = await shareFiles([alt], 'ShotCoach');
+    if (r === 'unsupported' && alt) r = await shareFiles([alt]);
     await finish(r, [file]);
   }
 
   menu.addEventListener('click', async (e) => {
     const kind = (e.target as HTMLElement).closest('button')?.dataset.x;
-    if (!kind) return;
+    if (!kind) {
+      e.stopPropagation(); // a tap on a row label keeps the menu open
+      return;
+    }
     menu.hidden = true;
     hideReady();
     try {
@@ -183,7 +187,7 @@ function initExport() {
         await shareBlob(blob, name, new File([blob], name.replace(/\.json$/, '.txt'), { type: 'text/plain' }));
       } else if (kind === 'share-link') {
         try {
-          await navigator.share({ title: 'ShotCoach', text: 'ShotCoach shot', url: linkURL() });
+          await navigator.share({ url: linkURL() });
         } catch (err) {
           if ((err as Error).name !== 'AbortError') C.toast(`Could not share: ${(err as Error).message}`);
         }

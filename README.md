@@ -124,15 +124,17 @@ a hint such as "raise elevation to ≥ 24°".
 - *Settings*: table size, cue-ball style (white / red dots / half red), spin indicators (rotating
   marks, spin arrows, rotating object balls), keep pot line, diamond grid, playback speed.
 
-**Export**: PNG, GIF (with rotating ball marks), JSON scenario, share link (layout + shot + locks; physics stays local).
-All four capture the **latest shot played**:
-- the PNG shows the position before it, with its paths;
-- the GIF animates it;
-- the JSON and the link hold the position before it and its stroke, so loading them replays it.
-
-Before any shot (or after undoing back to the start) they capture the current set-up and its predicted shot.
-**Share…** (shown where the browser supports the Web Share API: iOS/Android, macOS Safari/Chrome, Windows Chrome/Edge)
-opens the system share sheet with the image, the GIF, the scenario, or the link.
+**Export** (one row each for Image, GIF and Scenario, with Share and Save; plus Copy link and Load):
+- Everything captures the **shot last played**, even after Next.
+  - The image shows its start position with its paths.
+  - The GIF animates it.
+  - The scenario and link replay it.
+- Before any shot has been played, it captures the current set-up and its predicted shot.
+- Images and GIFs carry a strip with the stroke: tip, elevation and power.
+- They are kept small: the PNG is 1000 px wide; the GIF is 480 px at 15 fps, and stores only the pixels that change
+  between frames (typically under 150 KB).
+**Share** (shown where the browser supports the Web Share API: iOS/Android, macOS Safari/Chrome, Windows Chrome/Edge)
+opens the system share sheet with one file: the image, the GIF or the scenario.
 - The scenario goes as a `.txt` copy where `.json` can't be shared, and Load scenario reads both.
 - If a long GIF encode outlasts the tap, a "Share GIF ▸" button appears to finish it.
 
