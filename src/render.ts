@@ -363,9 +363,8 @@ export function drawBall(ctx: CanvasRenderingContext2D, v: View, id: number, x: 
   const sx = gx - lift * v.scale * 0.5;
   const sy = gy - lift * v.scale * 0.7;
   ctx.save();
-  const fake = id === BLOCKER;
-  ctx.globalAlpha = fake ? alpha * 0.55 : alpha;
-  if (alpha === 1 && !fake) {
+  ctx.globalAlpha = alpha;
+  if (alpha === 1) {
     ctx.fillStyle = `rgba(0,0,0,${lift > 0 ? 0.25 : 0.35})`;
     ctx.beginPath();
     ctx.arc(gx + R * v.scale * 0.12, gy + R * v.scale * 0.15, R * v.scale, 0, Math.PI * 2);
@@ -411,17 +410,6 @@ export function drawBall(ctx: CanvasRenderingContext2D, v: View, id: number, x: 
   ctx.beginPath();
   ctx.arc(sx, sy, r, 0, Math.PI * 2);
   ctx.fill();
-  if (fake) {
-    // a marker, not a real ball: only the target ball is stopped by it
-    ctx.globalAlpha = alpha;
-    ctx.strokeStyle = '#e0e0e0';
-    ctx.lineWidth = 1.5;
-    ctx.setLineDash([3, 3]);
-    ctx.beginPath();
-    ctx.arc(sx, sy, r, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.setLineDash([]);
-  }
   if (ring) {
     ctx.strokeStyle = ring;
     ctx.lineWidth = 2;

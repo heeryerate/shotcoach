@@ -3,10 +3,17 @@ import { cueObstruction, stickHits } from '../src/physics/cue';
 import { DEFAULT_PARAMS as P } from '../src/physics/params';
 
 const R = P.R;
-const level = { aimDeg: 0, speed: 2, tipX: 0, tipY: 0, elevDeg: 0 };
+const level = { aimDeg: 0, speed: 2, tipX: 0, tipY: 0, elevDeg: 10 };
 const cue = { id: 0, x: 1.2, y: 0.6 };
 
 describe('cue stick obstruction', () => {
+  it('below 10° the stick is not checked', () => {
+    const balls = [cue, { id: 16, x: cue.x - 2 * R - 0.01, y: 0.6 }];
+    expect(cueObstruction(balls, 0, { ...level, elevDeg: 0 }, P).blockedBy).toBeNull();
+    expect(cueObstruction(balls, 0, { ...level, elevDeg: 9 }, P).blockedBy).toBeNull();
+    expect(stickHits(balls, 0, { ...level, elevDeg: 0 }, P)).toBe(16);
+  });
+
   it('an open table never blocks', () => {
     expect(cueObstruction([cue, { id: 1, x: 2, y: 0.6 }], 0, level, P).blockedBy).toBeNull();
   });

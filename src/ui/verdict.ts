@@ -41,7 +41,7 @@ export function initVerdict() {
     modal.classList.toggle('win', v.outcome === 'win');
     list.innerHTML = v.fouls.map((f) => `<li>${f.text} <small>APA ${f.rule}</small></li>`).join('');
     list.hidden = v.fouls.length === 0;
-    const extra = v.spot.length && !over ? ` Spotted: ${v.spot.join(', ')}.` : '';
+    const extra = v.spot.length && !over ? ` Spotted: ${v.spot.map((id) => (id === 16 ? 'B' : id)).join(', ')}.` : '';
     reason.textContent = `${v.reason}${extra}`;
     cont.textContent = v.illegalBreak ? 'Continue (rerack)' : over ? (st.layoutSet ? 'Continue (new rack)' : 'Continue') : 'Continue';
     reset.textContent = 'Reset (undo shot)';

@@ -439,7 +439,7 @@ function finishShot() {
     // legal shot: balls off the table go back on the foot spot, the game moves on
     if (v.spot.length) {
       st.balls = spotBalls(st.balls, v.spot, st.table, R());
-      toast(`Off the table: ${v.spot.join(', ')} spotted`);
+      toast(`Back on the foot spot: ${v.spot.map((id) => (id === BLOCKER_ID ? 'B' : id)).join(', ')}`);
     }
     st.game = v.next;
   }
@@ -587,10 +587,10 @@ export function addBall(id: number) {
   backToSetup();
 }
 
-export function removeSelected() {
-  if (st.selected == null) return;
-  st.balls = st.balls.filter((b) => b.id !== st.selected);
-  if (st.target === st.selected) {
+export function removeSelected(id = st.selected) {
+  if (id == null) return;
+  st.balls = st.balls.filter((b) => b.id !== id);
+  if (st.target === id) {
     st.target = null;
     st.potLock = null;
     st.potOptions = null;

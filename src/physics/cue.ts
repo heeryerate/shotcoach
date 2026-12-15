@@ -8,6 +8,8 @@ import type { PhysicsParams } from './params';
 
 export const SHAFT_RADIUS = 0.0065;
 export const CUE_LENGTH = 1.45;
+/** Below this elevation the stick is not checked (a shallow cue is taken as clearing). */
+export const CUE_CHECK_MIN_ELEV = 10;
 
 export interface CueBlock {
   /** id of the first ball the stick runs into, or null when the stroke is clear */
@@ -49,6 +51,7 @@ export function stickHits(balls: Pt[], cueId: number, shot: Shot, P: PhysicsPara
 }
 
 export function cueObstruction(balls: Pt[], cueId: number, shot: Shot, P: PhysicsParams): CueBlock {
+  if (shot.elevDeg < CUE_CHECK_MIN_ELEV) return { blockedBy: null, minElevDeg: null };
   const blockedBy = stickHits(balls, cueId, shot, P);
   if (blockedBy == null) return { blockedBy: null, minElevDeg: null };
   for (let e = Math.max(1, Math.ceil(shot.elevDeg)); e <= 89; e++) {

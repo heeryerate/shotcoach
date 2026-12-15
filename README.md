@@ -35,7 +35,7 @@ All constants live in `params.ts` and are editable in the app
 (Physics panel) — real tables differ mainly in cloth speed, ball cleanliness
 (throw) and cushions, so calibration matters more than model choice.
 
-## App (v0.6)
+## App (v0.7)
 
 **Main screen**: the table plus a right-hand panel:
 - **Tip**: tap one of the 25 presets (centre plus 3 rings × 8 directions) or drag to any point. Double-tap to centre.
@@ -44,7 +44,7 @@ All constants live in `params.ts` and are editable in the app
 - **Power** bar.
 - **Fine-aim** jog strip.
 
-Top bar: Aim · Move · Shoot · Reset · Undo · Redo · Next · Export · ☰.
+Top bar: Aim · Move · Add · Remove · Lock · Shoot · Reset · Undo · Redo · Next · Export · ☰.
 
 **Playing on**: after a shot the balls stay where they stopped and the next shot is played from there. Tap the table
 or press Shoot during the animation to skip to the end. **Undo / Redo** step through any number of shots. **Reset**
@@ -66,7 +66,7 @@ numbers. **Continue** applies the penalty (ball in hand in Move mode, a fouled 9
 
 Settings: Rules (Auto / 8-ball / 9-ball / Off), Players (Solo practice / Two players alternating), jump foul.
 
-**Cue stick check**: if the stick would hit a ball behind the cue ball, the cue turns red and the shot is refused, with
+**Cue stick check** (from 10° of elevation up; shallower cues are not checked): if the stick would hit a ball behind the cue ball, the cue turns red and the shot is refused, with
 a hint such as "raise elevation to ≥ 24°".
 
 **Aiming**:
@@ -85,15 +85,15 @@ a hint such as "raise elevation to ≥ 24°".
   - 2-ball and 3-ball random modes:
     - **All**;
     - **Snooker**: the lowest ball cannot be hit directly. The hiding ball can be anywhere between, even partly in line.
-    - **Safety**: it can be hit but not made. A fake grey **B** blocker is added when needed.
+    - **Safety**: it can be hit but not made. A grey **B** ball is added on its pot line when needed.
     - **Shot & position**: it can be hit and made, and the working aim and stroke are loaded.
-    - **Back snooker**: B sits right behind the cue ball (0–2 ball widths), so you must elevate.
-  - **B** is a marker, not a ball: only the target ball bounces off it, everything else passes through, and it never
-    moves in play. You can drag it in Move mode.
+    - **Back snooker**: B sits right behind the cue ball (0–2 ball widths), so you must elevate more than 10°.
+  - **B** is a real ball (it collides and moves) that is never a target: hitting it first is a foul, and when it is
+    pocketed it goes back on the foot spot.
   - 8-ball and 9-ball random: the number of object balls is a choice (8-ball 1–15, 9-ball 1–9) or random.
     The 8 (or 9) is always on the table.
   - Seeded and reproducible. The menu stays open while you pick the layout and its options; tap the table or ✕ to close it.
-  - **Lock** balls (Move mode → 🔒, long-press, or double-click) and the generator places the rest. **Next** = new layout.
+  - **Lock** balls (🔒, long-press in Move mode, or double-click) and the generator places the rest. **Next** = new layout.
 - *Calibration*: built-in physics presets (approximate starting points) plus your own: save, update, remove.
   Includes slate bounce restitution and friction (jump height).
 - *Settings*: table size, cue-ball style (white / red dots / half red), spin indicators (rotating

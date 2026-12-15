@@ -7,7 +7,7 @@ import { makeBall, type Ball } from './physics/ball';
 import type { Shot } from './physics/collisions';
 import type { PhysicsParams } from './physics/params';
 import { BLOCKER_ID, simulate } from './physics/simulate';
-import { cueObstruction } from './physics/cue';
+import { CUE_CHECK_MIN_ELEV, stickHits } from './physics/cue';
 import type { PocketId, Table } from './physics/table';
 import { eightBallRack, mulberry32, nineBallRack, randomLayout, type BallPlacement } from './scenario';
 
@@ -130,7 +130,7 @@ export function geometricShots(table: Table, balls: BallPlacement[], targets: nu
         if (app > 55) continue;
       }
       // the cue ball passes through the fake blocker; the object ball does not
-      if (!corridorClear(balls, new Set([0, tid, BLOCKER_ID]), cue.x, cue.y, gx, gy, R)) continue;
+      if (!corridorClear(balls, new Set([0, tid]), cue.x, cue.y, gx, gy, R)) continue;
       if (!corridorClear(balls, new Set([0, tid]), ob.x, ob.y, pt.x, pt.y, R)) continue;
       out.push({ target: tid, pocket: p.id, aimDeg: ghostBallAim(cue as Ball, ob as Ball, pt, R), cutDeg: cut, confirmed: false });
     }
@@ -189,7 +189,7 @@ export function hittable(balls: BallPlacement[], target: number, R: number): boo
     const a = base + (k * Math.PI) / 18; // ±80°
     const gx = ob.x + Math.cos(a) * 2 * R;
     const gy = ob.y + Math.sin(a) * 2 * R;
-    if (corridorClear(balls, new Set([0, target, BLOCKER_ID]), cue.x, cue.y, gx, gy, R)) return true;
+    if (corridorClear(balls, new Set([0, target]), cue.x, cue.y, gx, gy, R)) return true;
   }
   return false;
 }
@@ -369,9 +369,12 @@ function makeBackSnooker(
   const cue = balls.find((b) => b.id === 0)!;
   const ob = balls.find((b) => b.id === target)!;
   const aim = deg(Math.atan2(ob.y - cue.y, ob.x - cue.x));
+  /** smallest elevation that clears B; the layout must need more than the 10° the cue check ignores */
   const check = (out: BallPlacement[]) => {
-    const blk = cueObstruction(out, 0, { aimDeg: aim, speed: 2, tipX: 0, tipY: 0, elevDeg: 0 }, P);
-    return blk.blockedBy === BLOCKER_ID && blk.minElevDeg != null && blk.minElevDeg <= 75 ? blk.minElevDeg : null;
+    const at = (e: number) => stickHits(out, 0, { aimDeg: aim, speed: 2, tipX: 0, tipY: 0, elevDeg: e }, P);
+    if (at(CUE_CHECK_MIN_ELEV) !== BLOCKER_ID) return null;
+    for (let e = CUE_CHECK_MIN_ELEV + 1; e <= 75; e++) if (at(e) == null) return e;
+    return null;
   };
   if (lockedBlocker) {
     const out = [...balls, lockedBlocker];

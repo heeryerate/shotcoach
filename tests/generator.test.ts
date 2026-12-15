@@ -120,7 +120,7 @@ describe('generator', () => {
     expect(apart).toBeGreaterThan(0);
   });
 
-  it('back snooker: B sits within two ball widths behind the cue; a level cue is blocked, the hinted elevation clears', () => {
+  it('back snooker: B sits within two ball widths behind the cue; it needs more than 10° to clear', () => {
     for (const seed of [1, 2, 3, 4]) {
       const g = generate(T, P, 'three', 'backSnooker', seed, [], BIG);
       expect(g.satisfied).toBe(true);
@@ -129,29 +129,23 @@ describe('generator', () => {
       const gap = Math.hypot(cue.x - blk.x, cue.y - blk.y) - 2 * R;
       expect(gap).toBeGreaterThan(0);
       expect(gap).toBeLessThanOrEqual(4 * R + 1e-9);
-      const shot = { aimDeg: g.aimDeg!, speed: 2, tipX: 0, tipY: 0, elevDeg: 0 };
+      const shot = { aimDeg: g.aimDeg!, speed: 2, tipX: 0, tipY: 0, elevDeg: 10 };
       const o = cueObstruction(g.balls, 0, shot, P);
       expect(o.blockedBy).toBe(BLOCKER_ID);
+      expect(o.minElevDeg!).toBeGreaterThan(10);
       expect(stickHits(g.balls, 0, { ...shot, elevDeg: o.minElevDeg! }, P)).toBeNull();
       expect(g.note).toContain(`${o.minElevDeg}°`);
+      // a shallow cue is not checked
+      expect(cueObstruction(g.balls, 0, { ...shot, elevDeg: 5 }, P).blockedBy).toBeNull();
     }
   });
 
-  it('the fake blocker stops only the target ball and never moves', () => {
+
+  it('B is a real ball: the cue ball knocks it away', () => {
     const y = T.W / 2;
-    const B = { id: BLOCKER_ID, x: 1.6, y };
-    // cue ball rolls straight through B
-    const pass = simulate(T, [makeBall(0, 1.0, y), makeBall(1, 2.2, 0.2), makeBall(BLOCKER_ID, B.x, B.y)], 0, { aimDeg: 0, speed: 0.6, tipX: 0, tipY: 0, elevDeg: 0 }, P);
-    expect(pass.events.some((e) => e.type === 'ball')).toBe(false);
-    // reaching the far rail means it went straight through B
-    expect(pass.events.some((e) => e.type === 'cushion' && e.ball === 0 && e.x > B.x)).toBe(true);
-    // the target (1-ball) driven at B bounces back off it
-    const hit = simulate(T, [makeBall(0, 0.8, y), makeBall(1, 1.0, y), makeBall(BLOCKER_ID, B.x, B.y)], 0, { aimDeg: 0, speed: 1.5, tipX: 0, tipY: 0, elevDeg: 0 }, P);
-    const ev = hit.events.filter((e) => e.type === 'ball' && (e.a === BLOCKER_ID || e.b === BLOCKER_ID));
-    expect(ev.length).toBeGreaterThan(0);
-    const b16 = hit.final.find((b) => b.id === BLOCKER_ID)!;
-    expect([b16.x, b16.y]).toEqual([B.x, B.y]);
-    expect(hit.final.find((b) => b.id === 1)!.x).toBeLessThan(B.x);
+    const res = simulate(T, [makeBall(0, 1.0, y), makeBall(BLOCKER_ID, 1.4, y), makeBall(1, 0.5, 0.3)], 0, { aimDeg: 0, speed: 1, tipX: 0, tipY: 0, elevDeg: 0 }, P);
+    expect(res.events.some((e) => e.type === 'ball' && e.a + e.b === BLOCKER_ID)).toBe(true);
+    expect(res.final.find((b) => b.id === BLOCKER_ID)!.x).toBeGreaterThan(1.5);
   });
 
   it('breaks aim at the head ball', () => {

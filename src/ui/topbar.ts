@@ -27,35 +27,49 @@ export function initTopbar(openMenu: () => void) {
   $('nextBtn').addEventListener('click', () => C.next());
   $('menuBtn').addEventListener('click', openMenu);
 
-  // move-mode tools
+  // ball tools, same level as Aim / Move: they act on the selected ball (Move) or the target ball (Aim)
+  const subject = () => st.balls.find((b) => b.id === (st.selected ?? (st.mode === 'aim' ? st.target : null)));
+  const needBall = (what: string) => {
+    C.setMode('edit');
+    C.toast(`Tap a ball to select it, then ${what}`);
+  };
   const addSel = $<HTMLSelectElement>('addSel');
+  const narrow = window.matchMedia('(max-width: 640px)');
   addSel.addEventListener('change', () => {
     if (addSel.value) C.addBall(parseInt(addSel.value));
     addSel.value = '';
   });
-  $('removeBtn').addEventListener('click', () => C.removeSelected());
-  $('lockBtn').addEventListener('click', () => C.toggleLock());
+  $('removeBtn').addEventListener('click', () => {
+    const b = subject();
+    if (b) C.removeSelected(b.id);
+    else needBall('Remove');
+  });
+  $('lockBtn').addEventListener('click', () => {
+    const b = subject();
+    if (b) C.toggleLock(b.id);
+    else needBall('Lock');
+  });
 
   const sync = () => {
     $('modeAim').classList.toggle('on', st.mode === 'aim');
     $('modeEdit').classList.toggle('on', st.mode === 'edit');
-    $('editTools').hidden = st.mode !== 'edit';
     const present = new Set(st.balls.map((b) => b.id));
     addSel.innerHTML =
-      '<option value="">+ Add ball</option>' +
-      Array.from({ length: 16 }, (_, i) => i)
+      `<option value="">${narrow.matches ? '＋' : '＋ Add'}</option>` +
+      Array.from({ length: 17 }, (_, i) => i)
         .filter((i) => !present.has(i))
-        .map((i) => `<option value="${i}">${i === 0 ? 'cue ball' : `${i}-ball`}</option>`)
+        .map((i) => `<option value="${i}">${i === 0 ? 'cue ball' : i === 16 ? 'B ball (blocker)' : `${i}-ball`}</option>`)
         .join('');
-    const sel = st.balls.find((b) => b.id === st.selected);
-    $<HTMLButtonElement>('removeBtn').disabled = !sel;
-    $<HTMLButtonElement>('lockBtn').disabled = !sel;
+    const sel = subject();
+    $('removeBtn').classList.toggle('dim', !sel);
+    $('lockBtn').classList.toggle('dim', !sel);
     $('lockBtn').querySelector('span')!.textContent = sel?.locked ? 'Unlock' : 'Lock';
     $('lockBtn').querySelector('i')!.textContent = sel?.locked ? '🔓' : '🔒';
   };
   on((t) => {
-    if (t === 'mode' || t === 'layout') sync();
+    if (t === 'mode' || t === 'layout' || t === 'target') sync();
   });
+  narrow.addEventListener('change', sync);
   sync();
 
   initExport();

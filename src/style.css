@@ -96,12 +96,23 @@ button i + span {
   background: #30363d;
   color: var(--gold);
 }
-.edit-tools {
-  display: inline-flex;
-  gap: 6px;
+.seg button + button,
+.seg button + select,
+.seg select + button {
+  border-left: 1px solid var(--line);
 }
-.edit-tools[hidden] {
-  display: none;
+.seg .seg-select {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  padding: 0 8px;
+  cursor: pointer;
+  max-width: 82px;
+}
+.seg button.dim {
+  opacity: 0.55;
 }
 .dd {
   position: relative;
@@ -257,6 +268,8 @@ button i + span {
 }
 @media (max-width: 640px) {
   .topbar {
+    flex-wrap: wrap;
+    row-gap: 4px;
     gap: 4px;
     padding-left: 6px;
     padding-right: 6px;

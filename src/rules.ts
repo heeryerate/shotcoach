@@ -119,8 +119,10 @@ export function judgeShot(game: GameState, res: SimResult, opts: JudgeOpts): Ver
   const offTable = ev.filter((e) => e.type === 'offTable').map((e) => e.ball);
   const potIds = pocketed.map((e) => e.ball);
   const cueGone = potIds.includes(0) || offTable.includes(0);
-  const objPotted = potIds.filter((id) => id !== 0);
-  const objOff = offTable.filter((id) => id !== 0);
+  // the B ball is neutral: pocketed or off the table it goes back on the foot spot, and it never counts as a pot
+  const bDown = potIds.includes(BLOCKER_ID) || offTable.includes(BLOCKER_ID);
+  const objPotted = potIds.filter((id) => id !== 0 && id !== BLOCKER_ID);
+  const objOff = [...offTable.filter((id) => id !== 0 && id !== BLOCKER_ID), ...(bDown ? [BLOCKER_ID] : [])];
 
   // --- the break (8.3 / 9.3) ---
   if (game.breakShot) {
@@ -181,7 +183,10 @@ export function judgeShot(game: GameState, res: SimResult, opts: JudgeOpts): Ver
   else if (legal.ids.length && !legal.ids.includes(firstId))
     fouls.push({
       code: 'wrongFirst',
-      text: eight ? `Hit the ${firstId} first: you must hit ${legal.label} first` : `Hit the ${firstId} first: the ${legal.ids[0]} is the lowest ball`,
+      text: (() => {
+        const hitName = firstId === BLOCKER_ID ? 'the B ball' : `the ${firstId}`;
+        return eight ? `Hit ${hitName} first: you must hit ${legal.label} first` : `Hit ${hitName} first: the ${legal.ids[0]} is the lowest ball`;
+      })(),
       rule: rule('9b'),
     });
   else {

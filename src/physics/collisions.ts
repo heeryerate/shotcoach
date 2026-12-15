@@ -118,7 +118,7 @@ export interface BallBallInfo {
  * acts on the full 3D contact slip, so cut-induced and spin-induced throw (and
  * the spin transfer to the object ball) come out of the same impulse.
  */
-export function resolveBallBall(a: Ball, b: Ball, P: PhysicsParams, fixedB = false): BallBallInfo | null {
+export function resolveBallBall(a: Ball, b: Ball, P: PhysicsParams): BallBallInfo | null {
   const R = P.R;
   const m = P.m;
   const I = 0.4 * m * R * R;
@@ -136,13 +136,12 @@ export function resolveBallBall(a: Ball, b: Ball, P: PhysicsParams, fixedB = fal
   const vn = dvx * nx + dvy * ny + dvz * nz;
   if (vn <= 0) return null;
 
-  // against a fixed post (the fake blocker) the reduced mass is m, not m/2
-  const Jn = ((m * (1 + P.eBall)) / (fixedB ? 1 : 2)) * vn;
+  const Jn = ((m * (1 + P.eBall)) / 2) * vn;
 
   // contact slip: (va - vb) + R (wa + wb) x n
-  const Wx = a.wx + (fixedB ? 0 : b.wx);
-  const Wy = a.wy + (fixedB ? 0 : b.wy);
-  const Wz = a.wz + (fixedB ? 0 : b.wz);
+  const Wx = a.wx + b.wx;
+  const Wy = a.wy + b.wy;
+  const Wz = a.wz + b.wz;
   let rx = dvx + R * (Wy * nz - Wz * ny);
   let ry = dvy + R * (Wz * nx - Wx * nz);
   let rz = dvz + R * (Wx * ny - Wy * nx);
@@ -155,18 +154,19 @@ export function resolveBallBall(a: Ball, b: Ball, P: PhysicsParams, fixedB = fal
   const kick = (Jx: number, Jy: number, Jz: number) => {
     a.vx -= Jx / m;
     a.vy -= Jy / m;
-    if (air) a.vz -= Jz / m;
-    if (fixedB) return;
     b.vx += Jx / m;
     b.vy += Jy / m;
-    if (air) b.vz += Jz / m;
+    if (air) {
+      a.vz -= Jz / m;
+      b.vz += Jz / m;
+    }
   };
   kick(Jn * nx, Jn * ny, Jn * nz);
 
   let info: BallBallInfo = { slipSpeed: tmag, mu: 0, geared: false };
   if (tmag > 1e-9) {
     const mu = P.ballFrictionA + P.ballFrictionB * Math.exp(-P.ballFrictionC * tmag);
-    const Jstop = ((fixedB ? 2 : 1) * m * tmag) / 7;
+    const Jstop = (m * tmag) / 7;
     const Jt = Math.min(mu * Jn, Jstop);
     const tx = rx / tmag;
     const ty = ry / tmag;
@@ -180,14 +180,12 @@ export function resolveBallBall(a: Ball, b: Ball, P: PhysicsParams, fixedB = fal
     a.wx -= k * cx;
     a.wy -= k * cy;
     a.wz -= k * cz;
-    if (!fixedB) {
-      b.wx -= k * cx;
-      b.wy -= k * cy;
-      b.wz -= k * cz;
-    }
+    b.wx -= k * cx;
+    b.wy -= k * cy;
+    b.wz -= k * cz;
     info = { slipSpeed: tmag, mu, geared: Jt >= Jstop };
   }
-  for (const q of fixedB ? [a] : [a, b]) {
+  for (const q of [a, b]) {
     if (q.state === 'airborne') continue;
     // a ball on the cloth: the slate takes any downward push; a big upward one lifts it
     if (q.vz > VZ_MIN) q.state = 'airborne';

@@ -75,21 +75,10 @@ export interface SimResult {
 export interface SimOptions {
   maxTime?: number;
   maxEvents?: number;
-  /** balls that bounce off the fake blocker (default: the lowest-numbered object ball) */
-  blockerHits?: number[];
 }
 
-/**
- * The fake "B" blocker: a fixed post, not a ball. Only the target ball (by
- * default the lowest-numbered object ball) bounces off it; every other ball
- * passes through, and it never moves.
- */
+/** The grey "B" ball: a normal ball that only exists to get in the way. Never a target. */
 export const BLOCKER_ID = 16;
-
-export function defaultBlockerHits(balls: { id: number }[]): number[] {
-  const ids = balls.map((b) => b.id).filter((id) => id !== 0 && id !== BLOCKER_ID);
-  return ids.length ? [Math.min(...ids)] : [];
-}
 
 type Next =
   | { kind: 'transition'; t: number }
@@ -133,10 +122,6 @@ export function simulate(
   const cue = bs.find((b) => b.id === cueId);
   if (!cue) throw new Error('no cue ball');
   const strikeInfo = strike(cue, shot, P);
-  const blockerHits = new Set(opts.blockerHits ?? defaultBlockerHits(bs));
-  /** pairs with the blocker only interact if the other ball is one it stops */
-  const interacts = (a: Ball, b: Ball) =>
-    a.id === BLOCKER_ID ? blockerHits.has(b.id) : b.id === BLOCKER_ID ? blockerHits.has(a.id) : true;
 
   const paths = new Map<number, PathSegment[]>();
   for (const b of bs) paths.set(b.id, []);
@@ -171,7 +156,6 @@ export function simulate(
         const b = bs[j];
         if (b.state === 'pocketed') continue;
         if (!isTranslating(a) && !isTranslating(b)) continue;
-        if (!interacts(a, b)) continue;
         const gap = Math.hypot(a.x - b.x, a.y - b.y) - 2 * R;
         if (gap > reach(a, P, next.t) + reach(b, P, next.t) + 1e-9) continue;
         const aa = acc.get(a.id)!;
@@ -291,7 +275,7 @@ export function simulate(
       const b = bs[next.j];
       const vaIn: [number, number] = [a.vx, a.vy];
       const vbIn: [number, number] = [b.vx, b.vy];
-      const info = b.id === BLOCKER_ID ? resolveBallBall(a, b, P, true) : a.id === BLOCKER_ID ? resolveBallBall(b, a, P, true) : resolveBallBall(a, b, P);
+      const info = resolveBallBall(a, b, P);
       if (info)
         events.push({
           type: 'ball',

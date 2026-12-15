@@ -54,6 +54,14 @@ describe('9-ball rules', () => {
     expect(judgeShot(two, fake([0, 1, 2, 9], [hit(0, 1), rail(1)]), opts).next.turn).toBe(2);
   });
 
+  it('the B ball is neutral: hitting it first is a foul, pocketing it spots it', () => {
+    expect(judgeShot(nine(), fake([0, 1, 16], [hit(0, 16), rail(16)]), opts).fouls[0].code).toBe('wrongFirst');
+    const v = judgeShot(nine(), fake([0, 1, 16], [hit(0, 1), hit(1, 16), pot(16)]), opts);
+    expect(v.fouls).toEqual([]);
+    expect(v.spot).toEqual([16]);
+    expect(v.outcome).toBe('turnOver');
+  });
+
   it('object balls off the table are spotted, not a foul (9.6)', () => {
     const v = judgeShot(nine(), fake([0, 1, 5, 9], [hit(0, 1), hit(1, 5), { type: 'offTable', ball: 5 }, rail(1)]), opts);
     expect(v.fouls).toEqual([]);
