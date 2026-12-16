@@ -25,6 +25,10 @@ Target: web first, then iOS via Capacitor. See README.md for features/roadmap.
   break) and re-solves a locked pot line for it.
 - Power ranges (`src/power.ts`): 5 m/s max for ordinary shots, 11 m/s for an 8-/9-ball break (`isBreakNow`,
   `speedMax` in the controller). `setShot` clamps the speed to the active range.
+- `src/embed.ts` (pure, tested) writes the scenario JSON into exported PNGs (a `tEXt` chunk with the keyword
+  "ShotCoach") and GIFs (a comment extension). `src/ui/importImage.ts` owns every way in: the Import menu, the file
+  inputs, paste and drop. Embedded scenario → exact restore; any other picture → the review screen; text → JSON or
+  link.
 - `src/imageImport/` is pure and tested:
   - `homography.ts`: 4-point DLT;
   - `detect.ts`: pockets → corners (BL, BR, TR, TL), the focal length from the cloth homography so balls map on

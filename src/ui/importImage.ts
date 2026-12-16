@@ -8,7 +8,10 @@ import * as C from '../controller';
 import { applyH, type Pt } from '../imageImport/homography';
 import { colourGuesses, detect, tableMapping, type ImgBall, type TableMapping } from '../imageImport/detect';
 import { placeBalls, provisionalIds } from '../imageImport/place';
+import { readEmbedded } from '../embed';
 import { BLOCKER_ID } from '../physics/simulate';
+import { fromHash, fromJSON } from '../scenario';
+import { applyScenario } from './scenarioIO';
 import { drawScene, View } from '../render';
 import { st } from '../state';
 
@@ -37,30 +40,100 @@ export function initImageImport() {
   const R = () => st.params.R;
   const say = (t: string) => (status.textContent = t);
 
-  // ---------- open ----------
-  input.addEventListener('change', () => {
-    const f = input.files?.[0];
-    input.value = '';
-    if (f) open(f);
+  // ---------- the Import menu, and every way in: files, paste, drop, links ----------
+  const anyInput = $<HTMLInputElement>('anyInput');
+  const menu = $('importMenu');
+  const link = $<HTMLInputElement>('importLink');
+  $('importBtn').addEventListener('click', (e) => {
+    e.stopPropagation();
+    menu.hidden = !menu.hidden;
+    $('exportMenu').hidden = true;
+    if (!menu.hidden) link.value = '';
   });
+  menu.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const kind = (e.target as HTMLElement).closest<HTMLElement>('[data-i]')?.dataset.i;
+    if (kind === 'picture') (menu.hidden = true), input.click();
+    else if (kind === 'file') (menu.hidden = true), anyInput.click();
+    else if (kind === 'link') {
+      if (importText(link.value)) menu.hidden = true;
+    }
+  });
+  link.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && importText(link.value)) menu.hidden = true;
+    e.stopPropagation();
+  });
+  document.addEventListener('click', () => (menu.hidden = true));
+
+  for (const el of [input, anyInput])
+    el.addEventListener('change', () => {
+      const f = el.files?.[0];
+      el.value = '';
+      if (f) importFile(f);
+    });
   window.addEventListener('paste', (e) => {
-    const item = [...(e.clipboardData?.items ?? [])].find((i) => i.type.startsWith('image/'));
-    const f = item?.getAsFile();
+    const tag = (e.target as HTMLElement).tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    const f = [...(e.clipboardData?.items ?? [])].find((i) => i.kind === 'file')?.getAsFile();
     if (f) {
       e.preventDefault();
-      open(f);
+      importFile(f);
+      return;
+    }
+    const t = e.clipboardData?.getData('text/plain');
+    if (t && (fromHash(t) || t.trim().startsWith('{'))) {
+      e.preventDefault();
+      importText(t);
     }
   });
   window.addEventListener('dragover', (e) => {
-    if ([...(e.dataTransfer?.items ?? [])].some((i) => i.type.startsWith('image/'))) e.preventDefault();
+    if (e.dataTransfer?.types.includes('Files')) e.preventDefault();
   });
   window.addEventListener('drop', (e) => {
-    const f = [...(e.dataTransfer?.files ?? [])].find((x) => x.type.startsWith('image/'));
+    const f = e.dataTransfer?.files?.[0];
     if (f) {
       e.preventDefault();
-      open(f);
+      importFile(f);
     }
   });
+
+  /** A ShotCoach link or scenario JSON (text). Returns false if it is neither. */
+  function importText(t: string): boolean {
+    const s = t.trim();
+    if (!s) return false;
+    try {
+      const sc = s.startsWith('{') ? fromJSON(s) : fromHash(s);
+      if (!sc) throw new Error('not a ShotCoach link');
+      applyScenario(sc);
+      C.toast(s.startsWith('{') ? 'Scenario loaded' : 'Link loaded: exact layout and shot');
+      return true;
+    } catch (err) {
+      C.toast(`Could not load: ${(err as Error).message}`);
+      return false;
+    }
+  }
+
+  /**
+   * Any file: a ShotCoach PNG / GIF carries its scenario (exact), any other
+   * picture goes to the review screen, text is a scenario file or a link.
+   */
+  async function importFile(f: File) {
+    const isImage = f.type.startsWith('image/') || /\.(png|gif|jpe?g|webp|heic)$/i.test(f.name);
+    if (isImage) {
+      const text = readEmbedded(new Uint8Array(await f.arrayBuffer()));
+      if (text) {
+        try {
+          applyScenario(fromJSON(text));
+          C.toast(`Loaded the exact layout from ${f.name}`);
+          return;
+        } catch {
+          /* not ours after all: read the picture */
+        }
+      }
+      return open(f);
+    }
+    importText(await f.text());
+  }
 
   async function open(file: Blob) {
     let bmp: ImageBitmap;

@@ -1,8 +1,8 @@
 import * as C from '../controller';
 import { download, exportGIF, exportPNG, shareFiles, shareSupported, stamp, type ShareResult } from '../export';
-import { fromJSON, toHash, toJSON } from '../scenario';
+import { gifWithComment, pngWithText } from '../embed';
+import { toHash, toJSON } from '../scenario';
 import { on, st } from '../state';
-import { applyScenario } from './scenarioIO';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -93,30 +93,21 @@ function initExport() {
   btn.addEventListener('click', (e) => {
     e.stopPropagation();
     menu.hidden = !menu.hidden;
+    $('importMenu').hidden = true;
     if (!menu.hidden) $('exportWhat').textContent = C.exportSource().latest ? 'Latest shot: tap Replay to preview it' : 'Current set-up (no shot played yet)';
   });
   document.addEventListener('click', () => (menu.hidden = true));
-
-  const fileInput = $<HTMLInputElement>('fileInput');
-  fileInput.addEventListener('change', async () => {
-    const f = fileInput.files?.[0];
-    if (!f) return;
-    try {
-      applyScenario(fromJSON(await f.text()));
-      C.toast(`Loaded ${f.name}`);
-    } catch (err) {
-      C.toast(`Could not load: ${(err as Error).message}`);
-    }
-    fileInput.value = '';
-  });
 
   // ---- what each export produces ----
   // PNG / GIF / JSON capture the latest shot played: the position before it, that shot's paths / animation and
   // its stroke. Before any shot they use the current set-up and its predicted shot.
   const R = () => st.params.R;
-  const makePNG = () => {
+  // the scenario rides inside the picture, so Import can restore it exactly
+  const embedded = () => JSON.stringify(JSON.parse(toJSON(C.exportSource().scenario)));
+  const makePNG = async () => {
     const src = C.exportSource();
-    return exportPNG(st.table, src.balls, R(), src.result, src.shot, src.caption, src.look);
+    const png = await exportPNG(st.table, src.balls, R(), src.result, src.shot, src.caption, src.look);
+    return new Blob([pngWithText(new Uint8Array(await png.arrayBuffer()), embedded()) as BlobPart], { type: 'image/png' });
   };
   const makeGIF = async () => {
     const src = C.exportSource();
@@ -124,8 +115,9 @@ function initExport() {
     const blob = await exportGIF(st.table, src.balls, R(), src.result, src.shot, src.caption, src.look, (f) =>
       C.toast(`Encoding GIF… ${Math.round(f * 100)}%`),
     );
-    C.toast(`GIF ready (${(blob.size / 1024).toFixed(0)} KB)${src.latest ? ': latest shot' : ''}`);
-    return blob;
+    const out = new Blob([gifWithComment(new Uint8Array(await blob.arrayBuffer()), embedded()) as BlobPart], { type: 'image/gif' });
+    C.toast(`GIF ready (${(out.size / 1024).toFixed(0)} KB)${src.latest ? ': latest shot' : ''}`);
+    return out;
   };
   const makeJSON = () => new Blob([toJSON(C.exportSource().scenario)], { type: 'application/json' });
   const linkURL = () => `${location.origin}${location.pathname}#${toHash(C.exportSource().scenario)}`;
@@ -180,8 +172,6 @@ function initExport() {
       else if (kind === 'gif') {
         download(await makeGIF(), `shotcoach-${stamp()}.gif`);
       } else if (kind === 'json') download(makeJSON(), `shotcoach-${stamp()}.json`);
-      else if (kind === 'load') fileInput.click();
-      else if (kind === 'import-image') document.getElementById('imageInput')!.click();
       else if (kind === 'link') {
         const url = linkURL();
         try {
