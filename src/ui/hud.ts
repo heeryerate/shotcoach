@@ -158,7 +158,28 @@ export function initHud() {
   const tipVal = $('tipVal');
   const elevVal = $('elevVal');
   const powVal = $('powVal');
-  const signed = (v: number) => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(2);
+  // tip offsets are fractions of R: no leading zero (+.45 −.30), so the value fits beside its label
+  const signed = (v: number) => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(2).replace(/^0/, '');
+  const unit = document.createElement('small');
+  unit.className = 'unit';
+  unit.textContent = 'm/s';
+  /**
+   * Keep a card's value on its label's line. A panel too narrow for it gives the value
+   * a smaller font, down to 72%; narrower still (a phone's slim panel), it goes under the label.
+   */
+  function fitValue(o: HTMLElement) {
+    o.style.fontSize = '';
+    const h = o.parentElement!;
+    h.classList.remove('stack');
+    const label = h.querySelector('b');
+    const cs = getComputedStyle(h);
+    const avail = h.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - (label?.offsetWidth ?? 0) - (parseFloat(cs.columnGap) || 0);
+    const need = o.scrollWidth;
+    if (need <= avail) return;
+    const ratio = (avail * 0.97) / need;
+    if (ratio < 0.72) h.classList.add('stack');
+    else o.style.fontSize = `${parseFloat(getComputedStyle(o).fontSize) * ratio}px`;
+  }
   function sync() {
     const s = st.shot;
     const f = toFrac(s.speed, C.speedMax());
@@ -168,7 +189,8 @@ export function initHud() {
     lbl.textContent = `${s.speed.toFixed(1)} m/s · ${speedLabel(s.speed)}`;
     tipVal.textContent = s.tipX === 0 && s.tipY === 0 ? 'centre' : `${signed(s.tipX)} ${signed(s.tipY)}`;
     elevVal.textContent = `${s.elevDeg}°`;
-    powVal.textContent = `${s.speed.toFixed(1)} m/s`;
+    powVal.replaceChildren(`${s.speed.toFixed(1)} `, unit);
+    for (const o of [tipVal, elevVal, powVal]) fitValue(o);
     powVal.title = speedLabel(s.speed);
     drawTip();
     drawElev();
