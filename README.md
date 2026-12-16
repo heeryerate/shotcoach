@@ -53,13 +53,14 @@ links and files show the current generator choice). The foul warning and the sho
 The table and the panel are centred together as one block, with the table right under the header. For 8-ball random
 and 9-ball random, the ball count (Random, 1, 2, 3, …) is a row of buttons in the Generator tab.
 
-**Import** (its own top-bar button, beside Export) brings a layout in. Pasting (⌘V / Ctrl+V) or dropping a file
-anywhere works the same way:
-- **ShotCoach file:** an exported PNG or GIF, or a scenario `.json`. Exported PNGs and GIFs carry the scenario
+**Import** (its own top-bar button, beside Export) brings a layout in. Its menu is laid out like Export's, one row
+each. Pasting (⌘V / Ctrl+V) or dropping a file anywhere works the same way.
+- **Picture → Open…:** any screenshot or photo of a table; see below.
+- **File → Open…:** an exported PNG or GIF, or a scenario `.json`. Exported PNGs and GIFs carry the scenario
   inside them, so the exact layout and shot come back. Chat apps that re-compress pictures strip it; such a file
   is then read like any other picture.
-- **ShotCoach link:** paste it into the box.
-- **Picture or screenshot:** see below.
+- **Link → Paste:** loads a ShotCoach link from the clipboard. If the browser won't share the clipboard, a box
+  appears to paste it into.
 
 **Import from picture**: reads a layout from a screenshot or photo of a
 table. It runs in the page and nothing is uploaded.

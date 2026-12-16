@@ -4,6 +4,7 @@
  * picture (corner handles on the four corner pockets, a number on each ball),
  * and Apply puts the layout on our table. Nothing is uploaded.
  */
+import { placeMenu } from './topbar';
 import * as C from '../controller';
 import { applyH, type Pt } from '../imageImport/homography';
 import { colourGuesses, detect, tableMapping, type ImgBall, type TableMapping } from '../imageImport/detect';
@@ -51,18 +52,35 @@ export function initImageImport() {
   const anyInput = $<HTMLInputElement>('anyInput');
   const menu = $('importMenu');
   const link = $<HTMLInputElement>('importLink');
+  const linkRow = link.closest<HTMLElement>('.i-link')!;
   $('importBtn').addEventListener('click', (e) => {
     e.stopPropagation();
     menu.hidden = !menu.hidden;
     $('exportMenu').hidden = true;
-    if (!menu.hidden) link.value = '';
+    placeMenu(menu);
+    if (!menu.hidden) {
+      link.value = '';
+      linkRow.hidden = true;
+    }
   });
   menu.addEventListener('click', (e) => {
     e.stopPropagation();
     const kind = (e.target as HTMLElement).closest<HTMLElement>('[data-i]')?.dataset.i;
     if (kind === 'picture') (menu.hidden = true), input.click();
     else if (kind === 'file') (menu.hidden = true), anyInput.click();
-    else if (kind === 'link') {
+    else if (kind === 'paste') {
+      // read the clipboard; when the browser won't, show a field to paste into
+      navigator.clipboard
+        ?.readText()
+        .then((t) => {
+          if (importText(t)) menu.hidden = true;
+        })
+        .catch(() => {
+          linkRow.hidden = false;
+          link.focus();
+        }) ??
+        ((linkRow.hidden = false), link.focus());
+    } else if (kind === 'link') {
       if (importText(link.value)) menu.hidden = true;
     }
   });

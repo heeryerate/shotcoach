@@ -87,6 +87,13 @@ export function initTopbar(openMenu: () => void) {
   initExport();
 }
 
+/** A drop-down hangs right-aligned under its button; flip it to left-aligned when that would run off the screen. */
+export function placeMenu(menu: HTMLElement) {
+  menu.classList.remove('dd-left');
+  if (menu.hidden) return;
+  if (menu.getBoundingClientRect().left < 4) menu.classList.add('dd-left');
+}
+
 function initExport() {
   const btn = $('exportBtn');
   const menu = $('exportMenu');
@@ -94,6 +101,7 @@ function initExport() {
     e.stopPropagation();
     menu.hidden = !menu.hidden;
     $('importMenu').hidden = true;
+    placeMenu(menu);
     if (!menu.hidden) $('exportWhat').textContent = C.exportSource().latest ? 'Latest shot: tap Replay to preview it' : 'Current set-up (no shot played yet)';
   });
   document.addEventListener('click', () => (menu.hidden = true));

@@ -34,10 +34,11 @@
           <button id="importBtn" title="Import a layout: picture, screenshot, ShotCoach file or link"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7 10l5 5 5-5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg></i><span>Import</span></button>
           <div id="importMenu" class="dd-menu export-menu import-menu" hidden>
             <div class="x-what">Load a layout</div>
-            <button class="i-row" data-i="picture"><b>Picture or screenshot</b><small>Any photo of a table: finds the table and balls for you to check</small></button>
-            <button class="i-row" data-i="file"><b>ShotCoach file</b><small>PNG, GIF or scenario (.json) made here: the exact layout and shot</small></button>
-            <div class="i-link"><input id="importLink" type="url" placeholder="Paste a ShotCoach link" autocomplete="off" /><button data-i="link">Load</button></div>
-            <div class="x-note">Or paste (⌘V / Ctrl+V) or drop a picture or file anywhere.</div>
+            <div class="x-row" title="Any photo or screenshot of a table: the table and balls are found for you to check"><span>Picture</span><button data-i="picture">Open…</button></div>
+            <div class="x-row" title="A PNG, GIF or scenario (.json) saved from ShotCoach: the exact layout and shot"><span>File</span><button data-i="file">Open…</button></div>
+            <div class="x-row" title="A ShotCoach link from the clipboard"><span>Link</span><button data-i="paste">Paste</button></div>
+            <div class="x-row i-link" hidden><input id="importLink" type="url" placeholder="Paste the link here" autocomplete="off" /><button data-i="link">Load</button></div>
+            <div class="x-note">Paste or drop anywhere works too.</div>
           </div>
         </div>
         <div class="dd">
