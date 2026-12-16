@@ -378,8 +378,16 @@ export function findBalls(img: RGBAImage, map: TableMapping, table: Table, R: nu
     const cluster = rw > 2.6 * r0 || rh > 2.6 * r0 || region.n > 1.6 * Math.PI * r0 * r0;
     let parts: { c: Comp; peak: Pt | null }[] = cluster ? splitCluster(region, r0, W) : [{ c: region, peak: null }];
     // one ball partly hidden behind another (a low camera): a tall region whose top and bottom differ in colour
-    if (parts.length === 1 && rh > 1.3 * rw) parts = splitByColour(region, data, W) ?? parts;
-    for (const { c, peak } of parts) {
+    let byColour = false; // cut straight across: the far (upper) piece is only a cap, so the crescent test skips it
+    if (parts.length === 1 && rh > 1.3 * rw) {
+      const cut = splitByColour(region, data, W);
+      if (cut) {
+        parts = cut;
+        byColour = true;
+      }
+    }
+    for (const [pi, { c, peak }] of parts.entries()) {
+      const capOnly = byColour && pi === 0;
       const w = c.x1 - c.x0 + 1;
       const h = c.y1 - c.y0 + 1;
       const rImg = peak ? Math.max(w / 2, Math.sqrt(c.n / Math.PI)) : w / 2;
@@ -391,11 +399,48 @@ export function findBalls(img: RGBAImage, map: TableMapping, table: Table, R: nu
       if (rImg < expect * 0.6 || rImg > expect * 1.6) continue;
       if (h < w * 0.6 || h > w * 1.8) continue; // lines, diamonds
       if (c.n < Math.PI * rImg * rImg * 0.35) continue; // thin rings, text
+      // A deep contact shadow, darker than the shadow test above lets through. Judged on the core (within
+      // 0.7 r of the centre): a shadow split off a ball keeps a sliver of that ball's bright rim at its edge.
+      //  - mostly cloth-coloured and darker, with no highlight above the cloth: a shadow (every ball, even
+      //    the black 8, has a highlight);
+      //  - a piece split off another ball whose core is mostly empty: a crescent of shadow, not a ball. (The
+      //    far piece of a colour cut is only the cap of a ball partly hidden behind; it is not tested.)
+      if (shadowsKnown) {
+        let top = 0;
+        let clothDark = 0;
+        let core = 0;
+        const rc = 0.7 * rImg;
+        for (const p of c.pixels) {
+          if (((p % W) - cx) ** 2 + (Math.floor(p / W) - cy) ** 2 > rc * rc) continue;
+          core++;
+          const l = lumAt(data, p);
+          top = Math.max(top, l);
+          const r = data[4 * p];
+          const g = data[4 * p + 1];
+          const b = data[4 * p + 2];
+          const cos = (r * cloth[0] + g * cloth[1] + b * cloth[2]) / ((Math.hypot(r, g, b) || 1) * clothN);
+          if (cos > 0.9 && l < 0.6 * clothLum) clothDark++; // very dark pixels have a noisy hue
+        }
+        if (core && top < clothLum + 15 && clothDark > 0.5 * core) continue;
+        if (peak && !capOnly && core < 0.6 * Math.PI * rc * rc) continue;
+      }
       const yMax = cy + rImg;
       const inBall = c.pixels.filter((i) => Math.floor(i / W) < yMax).length;
       out.push({ x: cx, y: cy, r: rImg, rArea: Math.sqrt(inBall / Math.PI), ...classify(data, c, clothHue, clothLum) });
     }
   }
+  // Two balls can't be closer than 2R. Two found within 1.2 R are one ball found twice (its shadow split
+  // off as a second piece): keep the one with the stronger colour or highlight, the shadow has neither.
+  const score = (b: ImgBall) => Math.max(b.white ?? 0, b.colour ?? 0, b.dark ?? 0) - 0.5 * (b.dark ?? 0) * (1 - (b.dark ?? 0));
+  for (let i = 0; i < out.length; i++)
+    for (let j = i + 1; j < out.length; j++) {
+      const a = map.toTable([out[i].x, out[i].y]);
+      const b = map.toTable([out[j].x, out[j].y]);
+      if (Math.hypot(a[0] - b[0], a[1] - b[1]) >= 1.2 * R) continue;
+      out.splice(score(out[i]) >= score(out[j]) ? j : i, 1);
+      i = -1; // start over: the list changed
+      break;
+    }
   // no clear cue ball (a coloured cloth reflects on its shaded side): the clearly whitest plain ball
   if (!out.some((b) => b.id === 0)) {
     const byWhite = out.filter((b) => b.id == null).sort((a, b) => (b.white ?? 0) - (a.white ?? 0));

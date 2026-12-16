@@ -1,3 +1,4 @@
+import { DETECT_SIDE, shrink } from '../src/imageImport/scale';
 import { describe, expect, it } from 'vitest';
 import { applyH, invertH, solveHomography, type Pt } from '../src/imageImport/homography';
 import { CORNER_IDS, detect, tableMapping } from '../src/imageImport/detect';
@@ -57,7 +58,7 @@ function camera(W: number, H: number, T = TBL, skew = 0) {
   const fwd = norm(sub([T.L * 0.45, T.W / 2, 0], C));
   const right = norm(cross(fwd, [0, 0, 1]));
   const down = cross(fwd, right);
-  const f = 640;
+  const f = 640 * (W / 800); // the same view at any picture size
   const project = (p: V3): [number, number, number] => {
     const d = sub(p, C);
     const z = dot(d, fwd);
@@ -66,9 +67,17 @@ function camera(W: number, H: number, T = TBL, skew = 0) {
   return { project, f };
 }
 
-function render(balls: { id: number; x: number; y: number; rgb: V3 }[], T = TBL, skew = 0, opts: { cloth?: V3; shadows?: boolean; cushions?: boolean; decoys?: boolean } = {}) {
-  const W = 800;
-  const H = 600;
+function render(
+  balls: { id: number; x: number; y: number; rgb: V3 }[],
+  T = TBL,
+  skew = 0,
+  opts: { cloth?: V3; shadows?: boolean; shadowDark?: number; softShadows?: boolean; shadowShift?: number; noise?: number; cushions?: boolean; decoys?: boolean; scale?: number } = {},
+) {
+  const sc = opts.scale ?? 1; // picture size: 800 × 600 times this
+  let seed = 12345;
+  const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+  const W = Math.round(800 * sc);
+  const H = Math.round(600 * sc);
   const cam = camera(W, H, T, skew);
   const data = new Uint8ClampedArray(W * H * 4);
   // cloth plane z = 0: map world → image, then each pixel back to the cloth
@@ -92,10 +101,19 @@ function render(balls: { id: number; x: number; y: number; rgb: V3 }[], T = TBL,
         // with cushions: the cloth runs to the cushion backs, then a dark rail
         c = opts.cushions && !onCushion ? [55, 58, 66] : cloth;
         // contact shadow: the cloth colour, darker, under and just behind each ball
-        if (opts.shadows && balls.some((b) => Math.hypot(X - b.x - 0.3 * R, Y - b.y) < 1.15 * R)) c = cloth.map((v) => v * 0.5) as V3;
+        if (opts.shadows)
+          for (const b of balls) {
+            // the shadow's centre: behind the ball by default, or shifted toward the camera (head end) by shadowShift·R
+            const q = Math.hypot(X - b.x - (opts.shadowShift != null ? -opts.shadowShift : 0.3) * R, Y - b.y) / (1.15 * R);
+            if (q >= 1) continue;
+            // flat, or soft: darkest under the ball, fading out to the cloth at the edge
+            const k = opts.softShadows ? (opts.shadowDark ?? 0.5) + (1 - (opts.shadowDark ?? 0.5)) * q * q : (opts.shadowDark ?? 0.5);
+            c = cloth.map((v) => v * k) as V3;
+          }
       }
       for (const p of T.pockets) if (Math.hypot(X - p.center.x, Y - p.center.y) < 0.055) c = [10, 10, 12];
       data.set([...c, 255], 4 * (y * W + x));
+      if (opts.noise) for (let j = 0; j < 3; j++) data[4 * (y * W + x) + j] += (rnd() - 0.5) * 2 * opts.noise;
     }
   for (const b of balls) {
     const [u, v, z] = cam.project([b.x, b.y, R]);
@@ -111,8 +129,8 @@ function render(balls: { id: number; x: number; y: number; rgb: V3 }[], T = TBL,
     };
     // subtitle-like text below the table: dark glyph outlines on a light band
     const nearY = Math.max(...T.pockets.map((p) => cam.project([p.center.x, p.center.y, 0])[1]));
-    put(40, nearY + 22, W - 80, 30, [225, 225, 225]);
-    for (let k = 0; k < 14; k++) put(60 + k * 48, nearY + 27, 16, 20, [12, 12, 12]);
+    put(40 * sc, nearY + 22 * sc, W - 80 * sc, 30 * sc, [225, 225, 225]);
+    for (let k = 0; k < 14; k++) put((60 + k * 48) * sc, nearY + 27 * sc, 16 * sc, 20 * sc, [12, 12, 12]);
   }
   const pockets = CORNER_IDS.map((id) => {
     const p = T.pockets.find((q) => q.id === id)!;
@@ -270,6 +288,39 @@ describe('touching balls', () => {
     expect(d.balls.length).toBe(2);
     const est = estimateSize(d.balls, d.corners, T, R, img.width, img.height)!;
     expect(suggestTable(est).key).toBe('9ft');
+  });
+});
+
+describe('deep shadows and large pictures', () => {
+  const truth = [
+    { id: 0, x: 0.7, y: 0.5, rgb: [235, 235, 230] as V3 },
+    { id: 8, x: 1.9, y: 1.0, rgb: [15, 15, 18] as V3 },
+    { id: 3, x: 1.4, y: 0.3, rgb: [200, 30, 30] as V3 },
+    { id: 5, x: 0.9, y: 1.05, rgb: [235, 120, 25] as V3 },
+  ];
+  const check = (img: { width: number; height: number; data: Uint8ClampedArray | Uint8Array }, pockets: Pt[], k = 1) => {
+    const d = detect(img, T, R);
+    expect(d.found).toBe(true);
+    d.corners.forEach((p, i) => expect(Math.hypot(p[0] - pockets[i][0] * k, p[1] - pockets[i][1] * k)).toBeLessThan(6));
+    const map = tableMapping(d.corners, T, R, img.width, img.height)!;
+    expect(d.balls.length).toBe(truth.length);
+    for (const t of truth) {
+      const best = Math.min(...d.balls.map((b) => map.toTable([b.x, b.y])).map((w) => Math.hypot(w[0] - t.x, w[1] - t.y)));
+      expect(best).toBeLessThan(0.02);
+    }
+    expect(d.balls.filter((b) => b.id === 8).length).toBeLessThanOrEqual(1);
+  };
+
+  it('a contact shadow far darker than the cloth is not a ball (and the black 8 still is)', () => {
+    const { img, pockets } = render(truth, T, 0, { cloth: [40, 170, 50], shadows: true, shadowDark: 0.2, softShadows: true, shadowShift: 0.7, noise: 10, cushions: true });
+    check(img, pockets);
+  });
+
+  it('a phone-sized picture (2000 px) shrunk to the detection size finds the same table and balls', () => {
+    const { img, pockets } = render(truth, T, 0, { cloth: [40, 170, 50], shadows: true, shadowDark: 0.15, softShadows: true, noise: 10, cushions: true, decoys: true, scale: 2.5 });
+    const small = shrink(img, DETECT_SIDE);
+    expect(Math.max(small.width, small.height)).toBe(DETECT_SIDE);
+    check(small, pockets, small.width / img.width);
   });
 });
 

@@ -4,10 +4,11 @@
  * picture (corner handles on the four corner pockets, a number on each ball),
  * and Apply puts the layout on our table. Nothing is uploaded.
  */
+import { DETECT_SIDE, shrink } from '../imageImport/scale';
 import { placeMenu } from './topbar';
 import * as C from '../controller';
 import { applyH, type Pt } from '../imageImport/homography';
-import { colourGuesses, detect, tableMapping, type ImgBall, type TableMapping } from '../imageImport/detect';
+import { colourGuesses, detect, tableMapping, type ImgBall, type RGBAImage, type TableMapping } from '../imageImport/detect';
 import { placeBalls, provisionalIds } from '../imageImport/place';
 import { estimateSize, suggestTable } from '../imageImport/size';
 import { customTableKey, makeTable, TABLE_SPECS, tableSpec, type Table } from '../physics/table';
@@ -30,7 +31,7 @@ export function initImageImport() {
   const input = $<HTMLInputElement>('imageInput');
 
   let image: ImageBitmap | null = null;
-  let data: ImageData | null = null;
+  let data: RGBAImage | null = null; // the picture at detection size (DETECT_SIDE): every coordinate here is in its pixels
   let corners: Pt[] = [];
   let balls: ImgBall[] = [];
   let map: TableMapping | null = null;
@@ -176,8 +177,10 @@ export function initImageImport() {
     cv.height = h;
     const cx = cv.getContext('2d', { willReadFrequently: true })!;
     cx.drawImage(bmp, 0, 0, w, h);
+    // the review screen draws the sharp picture; detection, the handles and the balls use a copy at the
+    // size detection was tuned for (a phone screenshot is 2500+ px: twice that scale breaks it)
     image = await createImageBitmap(cv);
-    data = cx.getImageData(0, 0, w, h);
+    data = shrink(cx.getImageData(0, 0, w, h), DETECT_SIDE);
     modal.hidden = false;
     runDetect();
   }

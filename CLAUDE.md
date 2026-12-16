@@ -43,6 +43,9 @@ Target: web first, then iOS via Capacitor. See README.md for features/roadmap.
   inputs, paste and drop. Embedded scenario → exact restore; any other picture → the review screen; text → JSON or
   link.
 - `src/imageImport/` is pure and tested:
+  - `scale.ts`: `shrink` to `DETECT_SIDE` (900 px). The thresholds are tuned for pictures about 700–900 px wide, so
+    the import screen detects on a shrunk copy and draws the sharp original. A 2500 px phone screenshot detected at
+    full size finds dozens of fake balls;
   - `homography.ts`: 4-point DLT;
   - `detect.ts`: corners from two cues.
     - The cloth outline: `clothRegion` (commonest colour in the middle, its largest region, its hull, which runs to
@@ -56,7 +59,8 @@ Target: web first, then iOS via Capacitor. See README.md for features/roadmap.
     RGB direction, darker) stay cloth, and bright cloth-hued pixels (reflections) are left out of a ball's colour.
     Touching balls are split by distance-transform peaks (`splitCluster`), or by colour when one hides behind the
     other (`splitByColour`). `mergeParts` only joins pieces that still fit one ball. When no ball passes the cue
-    test, the clearly whitest one becomes the cue;
+    test, the clearly whitest one becomes the cue. Deep contact shadows (cloth-hued, no highlight above the cloth,
+    or a hollow piece split off a ball) are dropped, and two finds within 1.2 R are one ball;
   - `place.ts`: clamping, the 2R + 1e-4 separation, provisional numbers.
   - `size.ts`: the table size from the ball radius by area (`ImgBall.rArea`) against the mapped radius, and the
     aspect only when both vanishing points are finite (else 2:1). `suggestTable` picks a spec within 6%, else a
