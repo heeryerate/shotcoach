@@ -2004,3 +2004,67 @@ body.portrait .seg .seg-select {
   max-width: 40px;
   padding: 0 4px;
 }
+
+/* ---- v0.18.6: one card style for the whole stroke panel; Shoot differs only in colour and texture ---- */
+.panel > .pcard {
+  border-radius: var(--r-card);
+  padding: calc(8px * var(--k, 1));
+  gap: calc(6px * var(--k, 1));
+}
+/* every card header the same way: the label, then the value under it */
+.panel .pcard header {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: calc(3px * var(--k, 1));
+}
+.power {
+  width: 44%;
+  max-width: calc(46px * var(--k, 1));
+}
+.power .thumb {
+  width: 70%;
+}
+.pcard.shoot-card {
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+button.shoot {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: calc(61.5px * var(--k, 1));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 calc(6px * var(--k, 1));
+  gap: calc(6px * var(--k, 1));
+  border-radius: var(--r-card);
+  border: 1px solid #e9b23a;
+  font-size: calc(13px * var(--k, 1));
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: var(--accent-ink);
+  background: linear-gradient(180deg, #ffd76a, #ffc433);
+  box-shadow: none;
+  animation: none !important;
+}
+button.shoot:hover:not(:disabled):not(.blocked) {
+  background: linear-gradient(180deg, #ffe08a, #ffcc4d);
+}
+button.shoot span,
+button.shoot i {
+  flex: none;
+  margin: 0 !important;
+}
+button.shoot i svg {
+  width: calc(13px * var(--k, 1));
+  height: calc(13px * var(--k, 1));
+}
+#shootBtn.blocked {
+  border-color: #a33c3c;
+  color: #ffd9d4;
+  background: linear-gradient(180deg, #7a2d2d, #5a2020);
+  box-shadow: none;
+}

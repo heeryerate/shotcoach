@@ -90,7 +90,7 @@ function fitPage() {
  */
 /**
  * Size the table and the stroke panel together. The panel is a fixed design
- * (flat table: 124 × 600 px; upright: 92 × 520 on a phone, 124 × 700 otherwise)
+ * (flat table: 99 × 600 px; upright: 74 × 520 on a phone, 99 × 700 otherwise)
  * scaled by k so its height equals the table's on-screen height: the short edge
  * on a laptop, the long edge on a phone. CSS reads --fit-w, --fit-h, --panel-w, --k.
  */
@@ -128,8 +128,9 @@ function fitStage() {
   // a laptop follows the page mode (fitPage); a touch screen the space left for the table
   const upright = coarse ? availH > availW * 1.15 : document.body.classList.contains('portrait');
   const a = upright ? 1 / flatA : flatA; // on-screen width / height
-  const W0 = upright && coarse && given <= 520 ? 92 : 124;
-  const H0 = upright ? W0 * (W0 === 92 ? 520 / 92 : 700 / 124) : 600;
+  const phone = upright && coarse && given <= 520;
+  const W0 = phone ? 74 : 99;
+  const H0 = upright ? (phone ? 520 : 700) : 600;
   const kMin = coarse ? K_MIN_COARSE : K_MIN_FINE;
   let th = Math.min(availH, availW / (a + W0 / H0));
   let k = th / H0;
