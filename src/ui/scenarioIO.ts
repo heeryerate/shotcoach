@@ -31,6 +31,8 @@ export function applyScenario(s: Scenario) {
     emit('gen');
   }
   C.setLayout(balls, st.gen.set, !!L?.brk);
+  st.layoutFrom = L?.from === 'image' ? 'image' : null;
+  emit('layout');
   C.setShot(s.shot);
   emit('target');
 }

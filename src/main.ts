@@ -9,6 +9,7 @@ import { initMenu } from './ui/menu';
 import { applyScenario } from './ui/scenarioIO';
 import { initTopbar } from './ui/topbar';
 import { initVerdict } from './ui/verdict';
+import { initImageImport } from './ui/importImage';
 
 // ---- restore persisted preferences ----
 const savedSettings = loadJSON<Partial<Settings>>(KEYS.settings) ?? {};
@@ -51,8 +52,10 @@ const menu = initMenu();
 initTopbar(menu.open);
 initHud();
 initVerdict();
+initImageImport();
 
 window.addEventListener('keydown', (e) => {
+  if (!document.getElementById('importModal')!.hidden) return; // the import screen has its own keys
   const tag = (e.target as HTMLElement).tagName;
   if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
   const step = e.shiftKey ? 1 : e.altKey ? 0.01 : 0.1;

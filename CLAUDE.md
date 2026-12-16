@@ -25,6 +25,13 @@ Target: web first, then iOS via Capacitor. See README.md for features/roadmap.
   break) and re-solves a locked pot line for it.
 - Power ranges (`src/power.ts`): 5 m/s max for ordinary shots, 11 m/s for an 8-/9-ball break (`isBreakNow`,
   `speedMax` in the controller). `setShot` clamps the speed to the active range.
+- `src/imageImport/` is pure and tested:
+  - `homography.ts`: 4-point DLT;
+  - `detect.ts`: pockets → corners (BL, BR, TR, TL), the focal length from the cloth homography so balls map on
+    the plane z = R, ball regions, and colour guesses (cue and 8 only);
+  - `place.ts`: clamping, the 2R + 1e-4 separation, provisional numbers.
+  - `src/ui/importImage.ts` is the review screen. `st.layoutFrom = 'image'` (header "· from image") is saved in the
+    scenario's `layout.from`.
 - Replay (`st.replay`) is display-only: `draw()` paints `st.lastShot` instead of the live set-up while it plays.
 - `src/physicsPresets.ts`: built-in plus user presets (pure list functions plus storage helpers).
 - Airborne balls (`state: 'airborne'`, `Ball.z` = height of the ball bottom, `vz`) come from elevated strikes via

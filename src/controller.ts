@@ -243,9 +243,26 @@ export function layoutLabel(): string {
   const info = GEN_SETS.find((s) => s.key === st.layoutSet);
   if (!info) return 'Custom layout';
   const parts = [info.name];
+  if (st.layoutFrom === 'image') return `${info.name} · from image`;
   if (info.modes) parts.push(GEN_MODES.find((m) => m.key === st.gen.mode)?.name ?? '');
   if (info.maxBalls) parts.push(st.gen.count === 'random' ? 'random count' : `${st.gen.count} ball${st.gen.count === 1 ? '' : 's'}`);
   return parts.filter(Boolean).join(' · ');
+}
+
+/**
+ * A layout read from a picture: 9-ball random, or 8-ball random when any of
+ * 10-15 is on the table. Play starts from there (no break), with a fresh stroke.
+ */
+export function importLayout(balls: BallPlacement[]) {
+  const set: GenSet = balls.some((b) => b.id >= 10 && b.id <= 15) ? 'eightRandom' : 'nineRandom';
+  st.gen.set = set;
+  saveJSON(KEYS.gen, { set: st.gen.set, mode: st.gen.mode, count: st.gen.count });
+  st.target = null;
+  setLayout(balls, set, false);
+  st.layoutFrom = 'image';
+  setShot(freshStroke(false));
+  emit('gen');
+  emit('layout');
 }
 
 /** Short table name for the header, e.g. "9 ft tournament". */
@@ -735,6 +752,7 @@ export function runGenerator(opts: { set?: GenSet; mode?: GenMode; seed?: number
   if (opts.mode) st.gen.mode = opts.mode;
   if (opts.count !== undefined) st.gen.count = opts.count;
   st.gen.seed = opts.seed ?? Math.floor(Math.random() * 1e6);
+  st.layoutFrom = null;
   const locked = st.balls.filter((b) => b.locked);
   const g = generate(st.table, st.params, st.gen.set, st.gen.mode, st.gen.seed, locked, { count: st.gen.count, nineRack: st.settings.nineRack });
   st.gen.note = g.note;
@@ -787,7 +805,7 @@ export function paramsChanged() {
 export function scenario(balls: BallPlacement[] = st.balls, shot: Shot = st.shot): Scenario {
   const d = diffFromDefault(st.params);
   const set = st.layoutSet ?? st.gen.set;
-  const layout = { set, mode: st.gen.mode, count: st.gen.count, brk: isBreakNow() };
+  const layout = { set, mode: st.gen.mode, count: st.gen.count, brk: isBreakNow(), ...(st.layoutFrom ? { from: st.layoutFrom } : {}) };
   return { version: 1, table: st.settings.tableKey, balls, shot: { ...shot }, params: Object.keys(d).length ? d : undefined, layout };
 }
 

@@ -91,6 +91,8 @@ export interface State {
   gen: { set: GenSet; mode: GenMode; seed: number; note: string; count: BallCount };
   /** generator set the current layout came from (null: loaded / hand-made) */
   layoutSet: GenSet | null;
+  /** where the layout came from when not dealt by the generator ('image': imported from a picture) */
+  layoutFrom: 'image' | null;
   /** rules game in progress (null: rules off) */
   game: GameState | null;
   /** judgement of the shot just played, waiting for Continue / Reset */
@@ -122,6 +124,7 @@ export const st: State = {
   settings: { ...DEFAULT_SETTINGS },
   gen: { set: 'three', mode: 'all', seed: 1, note: '', count: 'random' },
   layoutSet: null,
+  layoutFrom: null,
   game: null,
   verdict: null,
   previewFoul: null,

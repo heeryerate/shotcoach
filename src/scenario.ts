@@ -28,6 +28,8 @@ export interface ScenarioLayout {
   mode?: GenMode;
   count?: BallCount;
   brk?: boolean;
+  /** 'image': read from a picture */
+  from?: 'image';
 }
 
 export const DEFAULT_SHOT: Shot = { aimDeg: 0, speed: 2.0, tipX: 0, tipY: 0, elevDeg: 0 };
@@ -156,7 +158,7 @@ export function toHash(s: Scenario): string {
     s.table,
     s.balls.map((b) => `${b.id}:${Math.round(b.x * 1e4)}:${Math.round(b.y * 1e4)}${b.locked ? ':L' : ''}`).join(','),
     [s.shot.aimDeg, s.shot.speed, s.shot.tipX, s.shot.tipY, s.shot.elevDeg].map((v) => round(v, 4)).join(','),
-    ...(s.layout ? [[s.layout.set, s.layout.mode ?? '', s.layout.count ?? '', s.layout.brk ? 1 : 0].join(',')] : []),
+    ...(s.layout ? [[s.layout.set, s.layout.mode ?? '', s.layout.count ?? '', s.layout.brk ? 1 : 0, ...(s.layout.from ? [s.layout.from] : [])].join(',')] : []),
   ].join('|');
   return 's=' + encodeURIComponent(compact);
 }
@@ -177,8 +179,9 @@ export function fromHash(hash: string): Scenario | null {
     if ([aimDeg, speed, tipX, tipY, elevDeg].some((v) => !Number.isFinite(v))) return null;
     let layout: ScenarioLayout | undefined;
     if (layoutS) {
-      const [set, mode, count, brk] = layoutS.split(',');
+      const [set, mode, count, brk, from] = layoutS.split(',');
       layout = { set: set as GenSet, brk: brk === '1' };
+      if (from === 'image') layout.from = 'image';
       if (mode) layout.mode = mode as GenMode;
       if (count) layout.count = count === 'random' ? 'random' : Number(count);
     }

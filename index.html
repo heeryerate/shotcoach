@@ -35,9 +35,11 @@
           <div class="x-row"><span>GIF</span><button data-x="share-gif" class="x-share">Share</button><button data-x="gif">Save</button></div>
           <div class="x-row"><span>Scenario</span><button data-x="share-json" class="x-share">Share</button><button data-x="json">Save</button></div>
           <div class="x-row x-misc"><button data-x="link">Copy link</button><button data-x="load">Load…</button></div>
+          <div class="x-row x-misc x-import"><button data-x="import-image" title="Read a layout from a screenshot or photo of a table (you can also paste or drop a picture)">Import from picture…</button></div>
         </div>
       </div>
       <button id="menuBtn" class="ghost" title="Menu"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></i></button>
+      <input id="imageInput" type="file" accept="image/*" hidden />
       <input id="fileInput" type="file" accept=".json,.txt,application/json,text/plain" hidden />
     </header>
 
@@ -101,5 +103,35 @@
       <section data-panel="settings" id="tabSettings" hidden></section>
     </aside>
     <script type="module" src="/src/main.ts"></script>
-  </body>
+    <div id="importModal" class="imp" hidden>
+    <div class="imp-card" role="dialog" aria-modal="true" aria-label="Import from picture">
+      <header class="imp-head">
+        <b>Import from picture</b>
+        <span id="impStatus" class="imp-status"></span>
+      </header>
+      <div class="imp-body">
+        <div class="imp-pic-wrap">
+          <canvas id="impPic"></canvas>
+          <div id="impPop" class="imp-pop" hidden></div>
+        </div>
+        <aside class="imp-side">
+          <div class="imp-label">On our table</div>
+          <canvas id="impPreview"></canvas>
+          <p class="imp-help">Put the four handles on the corner pockets (Head = the end nearest the camera; Rotate if the table is turned). Tap a ball to set its number; drag it to move it.</p>
+          <div class="imp-tools">
+            <button id="impDetect" type="button">Detect again</button>
+            <button id="impAdd" type="button">+ Ball</button>
+            <button id="impRotate" type="button">Rotate</button>
+            <button id="impFile" type="button">Other picture…</button>
+            <button id="impAI" type="button" disabled title="Coming soon: AI detection of the balls and their numbers">AI detect · soon</button>
+          </div>
+          <div class="imp-actions">
+            <button id="impCancel" type="button">Cancel</button>
+            <button id="impApply" type="button" class="primary">Apply</button>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </div>
+</body>
 </html>

@@ -181,6 +181,7 @@ function initExport() {
         download(await makeGIF(), `shotcoach-${stamp()}.gif`);
       } else if (kind === 'json') download(makeJSON(), `shotcoach-${stamp()}.json`);
       else if (kind === 'load') fileInput.click();
+      else if (kind === 'import-image') document.getElementById('imageInput')!.click();
       else if (kind === 'link') {
         const url = linkURL();
         try {

@@ -1,0 +1,166 @@
+import { describe, expect, it } from 'vitest';
+import { applyH, invertH, solveHomography, type Pt } from '../src/imageImport/homography';
+import { CORNER_IDS, detect, tableMapping } from '../src/imageImport/detect';
+import { DEFAULT_PARAMS as P } from '../src/physics/params';
+import { makeTable } from '../src/physics/table';
+import { placeBalls, provisionalIds } from '../src/imageImport/place';
+
+const T = makeTable();
+const R = P.R;
+
+describe('homography', () => {
+  const from: Pt[] = [
+    [120, 430],
+    [690, 440],
+    [600, 110],
+    [160, 120],
+  ];
+  const to: Pt[] = [
+    [0, 0],
+    [2.54, 0],
+    [2.54, 1.27],
+    [0, 1.27],
+  ];
+  it('maps the four points exactly and inverts', () => {
+    const H = solveHomography(from, to)!;
+    from.forEach((p, i) => {
+      const q = applyH(H, p);
+      expect(q[0]).toBeCloseTo(to[i][0], 9);
+      expect(q[1]).toBeCloseTo(to[i][1], 9);
+    });
+    const Hi = invertH(H);
+    for (const p of [[300, 300], [500, 200], [133, 401]] as Pt[]) {
+      const back = applyH(Hi, applyH(H, p));
+      expect(back[0]).toBeCloseTo(p[0], 6);
+      expect(back[1]).toBeCloseTo(p[1], 6);
+    }
+  });
+  it('returns null for a degenerate quad', () => {
+    expect(solveHomography([[0, 0], [1, 1], [2, 2], [3, 3]], to)).toBeNull();
+  });
+});
+
+// ---- a synthetic broadcast-style picture: camera behind the head end, looking down the table ----
+type V3 = [number, number, number];
+const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const norm = (a: V3): V3 => {
+  const l = Math.hypot(...a);
+  return [a[0] / l, a[1] / l, a[2] / l];
+};
+
+function camera(W: number, H: number) {
+  const C: V3 = [-1.7, T.W / 2 + 0.1, 2.3];
+  const fwd = norm(sub([T.L * 0.45, T.W / 2, 0], C));
+  const right = norm(cross(fwd, [0, 0, 1]));
+  const down = cross(fwd, right);
+  const f = 640;
+  const project = (p: V3): [number, number, number] => {
+    const d = sub(p, C);
+    const z = dot(d, fwd);
+    return [(f * dot(d, right)) / z + W / 2, (f * dot(d, down)) / z + H / 2, z];
+  };
+  return { project, f };
+}
+
+function render(balls: { id: number; x: number; y: number; rgb: V3 }[]) {
+  const W = 800;
+  const H = 600;
+  const cam = camera(W, H);
+  const data = new Uint8ClampedArray(W * H * 4);
+  // cloth plane z = 0: map world → image, then each pixel back to the cloth
+  const quad: Pt[] = [
+    [0, 0],
+    [T.L, 0],
+    [T.L, T.W],
+    [0, T.W],
+  ];
+  const img = quad.map((p) => cam.project([p[0], p[1], 0]).slice(0, 2) as Pt);
+  const toWorld = invertH(solveHomography(quad, img)!);
+  const rim = 0.16;
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const [X, Y] = applyH(toWorld, [x, y]);
+      let c: V3 = [70, 110, 60]; // floor / background
+      if (X > -rim && X < T.L + rim && Y > -rim && Y < T.W + rim) c = [165, 165, 168];
+      for (const p of T.pockets) if (Math.hypot(X - p.center.x, Y - p.center.y) < 0.055) c = [10, 10, 12];
+      data.set([...c, 255], 4 * (y * W + x));
+    }
+  for (const b of balls) {
+    const [u, v, z] = cam.project([b.x, b.y, R]);
+    const r = (cam.f * R) / z;
+    for (let y = Math.floor(v - r - 1); y <= v + r + 1; y++)
+      for (let x = Math.floor(u - r - 1); x <= u + r + 1; x++)
+        if (Math.hypot(x - u, y - v) <= r) data.set([...b.rgb, 255], 4 * (y * W + x));
+  }
+  const pockets = CORNER_IDS.map((id) => {
+    const p = T.pockets.find((q) => q.id === id)!;
+    return cam.project([p.center.x, p.center.y, 0]).slice(0, 2) as Pt;
+  });
+  return { img: { width: W, height: H, data }, pockets };
+}
+
+describe('detect', () => {
+  const truth = [
+    { id: 0, x: 0.6, y: 0.9, rgb: [235, 235, 230] as V3 },
+    { id: 8, x: 1.9, y: 0.3, rgb: [15, 15, 18] as V3 },
+    { id: 3, x: 1.2, y: 0.55, rgb: [200, 30, 30] as V3 },
+    { id: 6, x: 0.9, y: 0.25, rgb: [30, 140, 90] as V3 },
+  ];
+  const { img, pockets } = render(truth);
+  const d = detect(img, T, R);
+
+  it('finds the corner pockets in table order (head end nearer the camera)', () => {
+    expect(d.found).toBe(true);
+    d.corners.forEach((p, i) => {
+      expect(Math.hypot(p[0] - pockets[i][0], p[1] - pockets[i][1])).toBeLessThan(3);
+    });
+  });
+
+  it('finds every ball, numbers only the cue ball and the 8, and maps them within 1.5 cm', () => {
+    const map = tableMapping(d.corners, T, R, img.width, img.height)!;
+    expect(d.balls.length).toBe(truth.length);
+    for (const t of truth) {
+      const hit = d.balls
+        .map((b) => ({ b, w: map.toTable([b.x, b.y]) }))
+        .sort((p, q) => Math.hypot(p.w[0] - t.x, p.w[1] - t.y) - Math.hypot(q.w[0] - t.x, q.w[1] - t.y))[0];
+      expect(Math.hypot(hit.w[0] - t.x, hit.w[1] - t.y)).toBeLessThan(0.015);
+      expect(hit.b.id).toBe(t.id === 0 || t.id === 8 ? t.id : null);
+      if (t.id === 3) expect(hit.b.guesses.slice(0, 4)).toContain(3);
+    }
+  });
+});
+
+
+describe('placing imported balls', () => {
+  it('separates an overlapping pair to 2R + 1e-4 and keeps balls on the cloth', () => {
+    const out = placeBalls(
+      [
+        { id: 0, x: 1, y: 0.6 },
+        { id: 1, x: 1.03, y: 0.6 },
+        { id: 2, x: -0.02, y: 0.5 },
+        { id: 3, x: 3.5, y: 0.5 },
+      ],
+      T.L,
+      T.W,
+      R,
+    );
+    expect(out.map((b) => b.id)).toEqual([0, 1, 2]); // the 3 was far off the table
+    const [a, b, c] = out;
+    expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThanOrEqual(2 * R + 1e-4 - 1e-9);
+    expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeLessThan(2 * R + 2e-4);
+    expect(c.x).toBeCloseTo(R, 9);
+  });
+  it('numbers unmarked balls from their guesses, never twice', () => {
+    expect(
+      provisionalIds([
+        { x: 0, y: 0, id: 0 },
+        { x: 0, y: 0, id: null, guesses: [6, 14] },
+        { x: 0, y: 0, id: 6 },
+        { x: 0, y: 0, id: null, guesses: [8, 1] },
+        { x: 0, y: 0, id: 8 },
+      ]),
+    ).toEqual([0, 14, 6, 1, 8]);
+  });
+});

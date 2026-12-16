@@ -53,6 +53,20 @@ links and files show the current generator choice). The foul warning and the sho
 The table and the panel are centred together as one block, with the table right under the header. For 8-ball random
 and 9-ball random, the ball count (Random, 1, 2, 3, …) is a row of buttons in the Generator tab.
 
+**Import from picture** (Export menu, or paste / drop a picture): reads a layout from a screenshot or photo of a
+table. It runs in the page and nothing is uploaded.
+- The four corner pockets are found as dark holes. The two side pockets confirm which way the table runs, and the
+  end nearest the camera is taken as the head.
+- The perspective map comes from those pockets. The camera's focal length is estimated from it too, so balls are
+  placed at their centre height, not at cloth level.
+- Balls are compact regions that differ from the cloth. Only the cue ball and the 8 are numbered automatically,
+  because colours vary between ball sets. The rest show "?": tap one to pick its number from a list ordered by
+  colour.
+- Drag the handles or balls to correct them, **+ Ball** adds one the detector missed, and **Rotate** turns the
+  table. A live preview shows the result on our table.
+- **Apply** plays on as 9-ball (or 8-ball if any of 10–15 is present), with the header showing "from image".
+- *AI detect* is a placeholder for later.
+
 **Replay** (P) plays the latest shot again from its starting position. That is exactly what Export saves and shares,
 so it works as a preview. A tap on the table, any stroke change, Shoot or Escape stops it.
 
