@@ -109,7 +109,7 @@ numbers. **Continue** applies the penalty (ball in hand in Move mode, a fouled 9
 - scratch or cue ball off the table; cue ball hits nothing; wrong ball first; no rail after contact;
 - optionally, jumping over a ball;
 - breaks: head ball first, four balls to a rail or a pot, no rail first;
-- 8-ball: open table and groups, and the 8 into the marked pocket (double-tap the 8, then pick the pocket);
+- 8-ball: open table and groups, and the 8 into the called pocket (the pocket chosen for the 8, or else the one it is aimed at);
   early, wrong-pocket, fouled or off-table 8 loses;
 - balls off the table are spotted on the foot spot.
 
@@ -145,9 +145,12 @@ a hint such as "raise elevation to ≥ 24°".
 
 **Aiming**:
 - Drag on the table to aim.
-- **Double-tap an object ball** to make it the target. The pockets it can go in with the current stroke light up:
-  green = pots, amber = pots but scratches.
-- **Tap a pocket**: the app solves the exact aim, including throw, squirt and swerve.
+- **Double-tap an object ball** to make it the target. Every pocket becomes tappable. Their colours show what the
+  current stroke does: green = pots, amber = pots but scratches, grey = doesn't pot yet.
+- **Tap a pocket**: it becomes that ball's pocket.
+  - Green or amber: the app solves the exact aim, including throw, squirt and swerve.
+  - Grey: the cue is set on the ghost-ball line, and the aim is solved as soon as the stroke can make the pot.
+  - Auto-aim picks a pocket on its own; this is how you choose a different one.
 - With *Keep pot line* on (default), changing the tip, power or elevation re-solves the aim, so the object ball still drops
   and only the cue ball's path changes.
 - A manual aim releases the lock. Double-tap the target again to pick another pocket, and once more to clear it.

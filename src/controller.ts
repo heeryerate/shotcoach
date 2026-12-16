@@ -2,7 +2,7 @@
  * App controller: simulation, table canvas, pointer interaction and the
  * actions UI widgets call. UI modules subscribe to state topics via `on`.
  */
-import { pocketTarget, pottablePockets, solveAim } from './physics/analysis';
+import { ghostBallAim, pocketTarget, pottablePockets, solveAim } from './physics/analysis';
 import { makeBall, type Ball } from './physics/ball';
 import type { Shot } from './physics/collisions';
 import { buildTrack, omegaAt, orientationAt, type OrientationTrack, type Quat } from './physics/orientation';
@@ -399,6 +399,7 @@ export function aimAt(x: number, y: number) {
 const pocketPoint = (id: PocketId) => pocketTarget(st.table, st.table.pockets.find((q) => q.id === id)!);
 const GREEN = 'rgb(102,187,106)';
 const AMBER = 'rgb(255,167,38)';
+const GREY = 'rgb(170,178,190)';
 
 /** Keep the object ball on its pot line for the current stroke. */
 function resolvePotLine() {
@@ -418,8 +419,8 @@ function resolvePotLine() {
 function computeOptions() {
   if (st.target == null || !st.balls.some((b) => b.id === 0)) return;
   st.potOptions = pottablePockets(st.table, toBalls(st.balls), 0, st.target, st.shot, st.params);
-  if (!st.potOptions.length) toast(`No pocket for the ${st.target}-ball with this stroke: try power, a jump or massé`);
-  else toast(`Tap a highlighted pocket for the ${st.target}-ball`);
+  if (!st.potOptions.length) toast(`Tap a pocket for the ${st.target}-ball: none is makeable with this stroke yet`);
+  else toast(`Tap a pocket for the ${st.target}-ball (green: makeable with this stroke)`);
 }
 
 export function clearTarget() {
@@ -440,15 +441,24 @@ export function tapTarget(id: number) {
   requestDraw();
 }
 
+/**
+ * The pocket tapped after double-tapping a ball is that ball's pocket. A pot the
+ * stroke can make takes its solved aim; any other pocket is still locked, aimed
+ * on the ghost-ball line, and re-solved as the stroke changes (keepPotLine).
+ */
 export function choosePocket(pid: PocketId) {
-  const opt = st.potOptions?.find((o) => o.pocket === pid);
-  if (!opt || st.target == null) return;
+  if (st.target == null || !st.potOptions) return;
+  const opt = st.potOptions.find((o) => o.pocket === pid);
+  const cue = st.balls.find((b) => b.id === 0);
+  const ob = st.balls.find((b) => b.id === st.target);
+  if (!cue || !ob) return;
   st.pocket = pid;
   st.potLock = { target: st.target, pocket: pid };
   st.potOptions = null;
-  if (opt.scratch) toast('Pots it, but the cue ball scratches');
+  if (opt?.scratch) toast('Pots it, but the cue ball scratches');
+  else if (!opt) toast(`No pot into the ${POCKET_NAMES[pid]} with this stroke: aimed on the ghost-ball line. Try power, spin, a jump or massé.`);
   emit('target');
-  setShot({ aimDeg: opt.aimDeg });
+  setShot({ aimDeg: opt ? opt.aimDeg : ghostBallAim(makeBall(0, cue.x, cue.y), makeBall(ob.id, ob.x, ob.y), pocketPoint(pid), R()) });
 }
 
 function targetOverlay(): Partial<Overlay> {
@@ -456,7 +466,12 @@ function targetOverlay(): Partial<Overlay> {
   const ob = st.balls.find((b) => b.id === st.target);
   if (!ob) return {};
   const o: Partial<Overlay> = { target: { x: ob.x, y: ob.y } };
-  if (st.potOptions) o.pocketMarks = st.potOptions.map((op) => ({ ...pocketPoint(op.pocket), color: op.scratch ? AMBER : GREEN, chosen: false }));
+  // choosing: every pocket can be tapped; green ones the stroke makes, amber ones scratch, grey ones it doesn't make
+  if (st.potOptions)
+    o.pocketMarks = st.table.pockets.map((p) => {
+      const op = st.potOptions!.find((q) => q.pocket === p.id);
+      return { ...pocketPoint(p.id), color: op ? (op.scratch ? AMBER : GREEN) : GREY, chosen: false };
+    });
   if (st.potLock) {
     const t = pocketPoint(st.potLock.pocket);
     o.potLine = { x0: ob.x, y0: ob.y, x1: t.x, y1: t.y };
@@ -468,12 +483,13 @@ function targetOverlay(): Partial<Overlay> {
 function pocketOptionAt(x: number, y: number, px: number): PocketId | null {
   let best: PocketId | null = null;
   let bd = Math.max(0.1, px / view.scale);
-  for (const op of st.potOptions ?? []) {
-    const t = pocketPoint(op.pocket);
+  // while choosing, any pocket
+  for (const p of st.table.pockets) {
+    const t = pocketPoint(p.id);
     const d = Math.hypot(t.x - x, t.y - y);
     if (d < bd) {
       bd = d;
-      best = op.pocket;
+      best = p.id;
     }
   }
   return best;
