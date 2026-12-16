@@ -25,6 +25,18 @@ export function initTopbar(openMenu: () => void) {
   });
   syncHistory();
   $('nextBtn').addEventListener('click', () => C.next());
+  const replayBtn = $<HTMLButtonElement>('replayBtn');
+  replayBtn.addEventListener('click', () => C.replay());
+  const syncReplay = () => {
+    const on_ = st.replay != null;
+    replayBtn.disabled = !on_ && !C.canReplay();
+    replayBtn.classList.toggle('on', on_);
+    replayBtn.querySelector('span')!.textContent = on_ ? 'Stop' : 'Replay';
+  };
+  on((t) => {
+    if (t === 'replay' || t === 'phase' || t === 'history' || t === 'settings' || t === 'layout') syncReplay();
+  });
+  syncReplay();
   $('menuBtn').addEventListener('click', openMenu);
 
   // ball tools, same level as Aim / Move: they act on the selected ball (Move) or the target ball (Aim)
@@ -81,7 +93,7 @@ function initExport() {
   btn.addEventListener('click', (e) => {
     e.stopPropagation();
     menu.hidden = !menu.hidden;
-    if (!menu.hidden) $('exportWhat').textContent = C.exportSource().latest ? 'Latest shot played' : 'Current set-up (no shot played yet)';
+    if (!menu.hidden) $('exportWhat').textContent = C.exportSource().latest ? 'Latest shot: tap Replay to preview it' : 'Current set-up (no shot played yet)';
   });
   document.addEventListener('click', () => (menu.hidden = true));
 

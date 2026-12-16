@@ -3,7 +3,7 @@ import type { Shot } from './physics/collisions';
 import type { SimResult } from './physics/simulate';
 import type { Table } from './physics/table';
 import { APP_BG, drawElevation, drawScene, drawTipPicker, View, type Overlay } from './render';
-import { speedLabel, toFrac } from './power';
+import { SPEED_MAX_BREAK, SPEED_MAX_SHOT, speedLabel, toFrac } from './power';
 
 /** Per-frame decorations (cue style, orientation, spin, grid). t = null for the set-up frame. */
 export type Look = (t: number | null) => Partial<Overlay>;
@@ -103,7 +103,8 @@ export function drawStrokeStrip(ctx: CanvasRenderingContext2D, y0: number, w: nu
   const barH = u * 2.6;
   const bx = w - barW - u * 3;
   const by = cy - barH / 2 - u * 1.5;
-  const f = toFrac(shot.speed);
+  // only a break goes past the ordinary 5 m/s range
+  const f = toFrac(shot.speed, shot.speed > SPEED_MAX_SHOT ? SPEED_MAX_BREAK : SPEED_MAX_SHOT);
   ctx.save();
   ctx.fillStyle = '#0c1117';
   ctx.beginPath();

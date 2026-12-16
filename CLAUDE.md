@@ -20,7 +20,12 @@ Target: web first, then iOS via Capacitor. See README.md for features/roadmap.
   sim, the table canvas, pointer input and every action. UI widgets live in `src/ui/` (top bar, HUD, menu tabs)
   and only call controller functions and listen to topics. `main.ts` only boots.
 - `src/generator.ts` is pure: seeded layouts and difficulty modes, and every "makeable" claim is confirmed with
-  `solveAim` + `simulate`. It returns the verified aim **and** stroke; keep them together or the shot won't work.
+  `solveAim` + `simulate`. It returns the verified aim **and** stroke (keep them together in tests). The app itself
+  always puts a fresh stroke on the controls (`freshStroke` in the controller: centre, level, 2.5 m/s or 9 m/s on a
+  break) and re-solves a locked pot line for it.
+- Power ranges (`src/power.ts`): 5 m/s max for ordinary shots, 11 m/s for an 8-/9-ball break (`isBreakNow`,
+  `speedMax` in the controller). `setShot` clamps the speed to the active range.
+- Replay (`st.replay`) is display-only: `draw()` paints `st.lastShot` instead of the live set-up while it plays.
 - `src/physicsPresets.ts`: built-in plus user presets (pure list functions plus storage helpers).
 - Airborne balls (`state: 'airborne'`, `Ball.z` = height of the ball bottom, `vz`) come from elevated strikes via
   `slateBounce`. The bounce at the hit uses `muSlateStrike` (default 0), not `muSlate`: with friction there the

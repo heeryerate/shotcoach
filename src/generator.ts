@@ -260,7 +260,7 @@ export function generate(
     const balls = set === 'nineBreak' ? nineBallRack(table, R, seed, opts.nineRack) : eightBallRack(table, R, seed);
     const cue = balls[0];
     const head = balls.slice(1).reduce((a, b) => (b.x < a.x ? b : a));
-    return { balls, aimDeg: deg(Math.atan2(head.y - cue.y, head.x - cue.x)), speed: 8, note: 'Break: aimed at the head ball.', satisfied: true };
+    return { balls, aimDeg: deg(Math.atan2(head.y - cue.y, head.x - cue.x)), speed: 9, note: 'Break: aimed at the head ball.', satisfied: true };
   }
 
   const ids = setIds(set, seed, opts.count, locked.map((b) => b.id));

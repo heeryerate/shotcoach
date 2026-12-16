@@ -97,7 +97,7 @@ export function initHud() {
   const lbl = power.querySelector<HTMLElement>('.lbl')!;
   const setFromEvent = (e: PointerEvent) => {
     const r = power.getBoundingClientRect();
-    C.setShot({ speed: Math.round(toSpeed((r.bottom - e.clientY) / r.height) * 100) / 100 });
+    C.setShot({ speed: Math.round(toSpeed((r.bottom - e.clientY) / r.height, C.speedMax()) * 100) / 100 });
   };
   power.addEventListener('pointerdown', (e) => {
     C.capture(power, e);
@@ -161,8 +161,10 @@ export function initHud() {
   const signed = (v: number) => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(2);
   function sync() {
     const s = st.shot;
-    fill.style.height = `${toFrac(s.speed) * 100}%`;
-    power.style.setProperty('--f', String(toFrac(s.speed)));
+    const f = toFrac(s.speed, C.speedMax());
+    fill.style.height = `${f * 100}%`;
+    power.style.setProperty('--f', String(f));
+    power.title = `Power: drag (0.2–${C.speedMax()} m/s)`;
     lbl.textContent = `${s.speed.toFixed(1)} m/s · ${speedLabel(s.speed)}`;
     tipVal.textContent = s.tipX === 0 && s.tipY === 0 ? 'centre' : `${signed(s.tipX)} ${signed(s.tipY)}`;
     elevVal.textContent = `${s.elevDeg}°`;
@@ -172,7 +174,8 @@ export function initHud() {
     drawElev();
   }
   on((t) => {
-    if (t === 'shot') sync();
+    // the bar's range changes between a break and ordinary shots
+    if (t === 'shot' || t === 'game' || t === 'history') sync();
   });
   const ro = new ResizeObserver(() => {
     fit(tip);

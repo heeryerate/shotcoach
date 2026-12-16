@@ -64,6 +64,8 @@ window.addEventListener('keydown', (e) => {
   else if (e.key === ' ') C.shoot();
   else if (e.key === 'r' || e.key === 'R') C.resetToStart();
   else if (e.key === 'n' || e.key === 'N') C.next();
+  else if (e.key === 'p' || e.key === 'P') C.replay();
+  else if (e.key === 'Escape' && st.replay) C.stopReplay();
   else if (e.key === 'a' || e.key === 'A') C.setMode('aim');
   else if (e.key === 'm' || e.key === 'M') C.setMode('edit');
   else if (e.key === 'l' || e.key === 'L') C.toggleLock();

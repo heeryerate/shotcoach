@@ -14,7 +14,7 @@ import { DEFAULT_CUE_ORIENT, drawScene, OBJ_ORIENT, View, type Overlay } from '.
 import { DEFAULT_SHOT, headSpot, toHash, toJSON, type BallPlacement, type Scenario } from './scenario';
 import * as H from './history';
 import { cueObstruction } from './physics/cue';
-import { MID_SPEED } from './power';
+import { DEFAULT_BREAK_SPEED, DEFAULT_SPEED, SPEED_MAX_BREAK, SPEED_MAX_SHOT } from './power';
 import { diffFromDefault } from './physicsPresets';
 import { emit, KEYS, saveJSON, st } from './state';
 import { judgeShot, legalFirst, newGame, ruleSetFor, spotBalls, statusLine, type Verdict } from './rules';
@@ -42,7 +42,14 @@ function resize() {
   dpr = window.devicePixelRatio || 1;
   canvas.width = Math.round(r.width * dpr);
   canvas.height = Math.round(r.height * dpr);
-  view = new View(st.table, r.width, r.height);
+  view = new View(st.table, r.width, r.height, 'end');
+  // the header above the table spans the table's own width
+  const F = st.table.spec.railWidth * view.scale;
+  const x0 = view.ox - F;
+  const tw = (view.rotated ? st.table.W : st.table.L) * view.scale + 2 * F;
+  const stage = canvas.closest('.stage') as HTMLElement | null;
+  stage?.style.setProperty('--tbl-x', `${Math.max(0, x0)}px`);
+  stage?.style.setProperty('--tbl-w', `${tw}px`);
   draw();
 }
 
@@ -118,14 +125,17 @@ function draw() {
   try {
     paintTable();
   } finally {
-    const t = st.phase === 'setup' ? null : st.animT;
+    const t = st.replay ? st.replay.t : st.phase === 'setup' ? null : st.animT;
     for (const f of frameHooks) f(t);
   }
 }
 
 function paintTable() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  if (st.phase === 'setup') {
+  const rp = replaySource();
+  if (st.replay && rp) {
+    drawScene(ctx, view, rp.balls, R(), { ...rp.look(st.replay.t), prediction: rp.result, animT: st.replay.t });
+  } else if (st.phase === 'setup') {
     drawScene(ctx, view, st.balls, R(), {
       ...look(null),
       ...targetOverlay(),
@@ -172,6 +182,16 @@ const judgeOpts = () => ({ jumpFoul: st.settings.jumpFoul, R: R() });
 const isBreakSet = (set: GenSet | null) => set === 'eightBreak' || set === 'nineBreak';
 const live = () => (st.game && !st.game.over ? st.game : null);
 
+/** The opening break of an 8-/9-ball rack (its own power range). */
+export function isBreakNow(): boolean {
+  if (!isBreakSet(st.layoutSet)) return false;
+  return st.game ? st.game.breakShot : !H.canUndo(hist);
+}
+/** Top of the power bar: 11 m/s for a break, 5 m/s otherwise. */
+export const speedMax = () => (isBreakNow() ? SPEED_MAX_BREAK : SPEED_MAX_SHOT);
+/** The stroke every new shot starts with: centre tip, level cue, default power (aim kept). */
+const freshStroke = (brk = isBreakNow()): Partial<Shot> => ({ tipX: 0, tipY: 0, elevDeg: 0, speed: brk ? DEFAULT_BREAK_SPEED : DEFAULT_SPEED });
+
 /** What the predicted shot would break, for the aim preview. */
 function previewFoul(): string | null {
   const g = live();
@@ -208,6 +228,9 @@ export function layoutLabel(): string {
   if (info.maxBalls) parts.push(st.gen.count === 'random' ? 'random count' : `${st.gen.count} ball${st.gen.count === 1 ? '' : 's'}`);
   return parts.filter(Boolean).join(' · ');
 }
+
+/** Short table name for the header, e.g. "9 ft tournament". */
+export const tableLabel = () => (TABLE_SPECS[st.settings.tableKey]?.name ?? '').split(':')[0];
 
 /** The notice after an illegal shot / game end: keep the result, or take the shot back. */
 export function resolveVerdict(choice: 'continue' | 'reset') {
@@ -259,10 +282,12 @@ const STROKE_KEYS = ['tipX', 'tipY', 'speed', 'elevDeg'] as const;
 let needResolve = false;
 
 export function setShot(patch: Partial<Shot>) {
+  stopReplay();
   Object.assign(st.shot, patch);
   const s = st.shot;
   s.aimDeg = normAim(s.aimDeg);
   s.elevDeg = clampElev(s.elevDeg);
+  s.speed = Math.min(Math.max(s.speed, 0.2), speedMax());
   [s.tipX, s.tipY] = clampTip(s.tipX, s.tipY, s.elevDeg);
   const strokeChanged = STROKE_KEYS.some((k) => k in patch);
   if (strokeChanged && !('aimDeg' in patch)) {
@@ -381,6 +406,7 @@ function pocketOptionAt(x: number, y: number, px: number): PocketId | null {
 // ---------------- animation ----------------
 let raf = 0;
 export function shoot() {
+  if (stopReplay()) return;
   if (st.phase === 'animating') return finishShot(); // second press: skip to the end
   if (!st.prediction) runSim();
   if (!st.prediction) return;
@@ -417,6 +443,56 @@ export function shoot() {
   };
   cancelAnimationFrame(raf);
   raf = requestAnimationFrame(step);
+}
+
+// ---------------- replay ----------------
+let replayRaf = 0;
+let replayHold = 0;
+let replayLook: { res: SimResult; look: (t: number | null) => Partial<Overlay> } | null = null;
+
+/** The latest shot, if it was played on this table. */
+function replaySource() {
+  const l = st.lastShot;
+  if (!l || l.tableKey !== st.settings.tableKey) return null;
+  if (replayLook?.res !== l.result) replayLook = { res: l.result, look: lookFor(l.result, l.shot) };
+  return { balls: l.balls, result: l.result, look: replayLook.look };
+}
+export const canReplay = () => st.phase === 'setup' && replaySource() != null;
+
+/** Play the latest shot again from its starting position: exactly what Export saves and shares. */
+export function replay() {
+  if (st.replay) return stopReplay();
+  const src = replaySource();
+  if (!src || st.phase !== 'setup') return;
+  st.replay = { t: 0 };
+  emit('replay');
+  let last = performance.now();
+  const step = (now: number) => {
+    if (!st.replay) return;
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    st.replay.t = Math.min(src.result.duration, st.replay.t + dt * st.settings.playback);
+    draw();
+    if (st.replay.t >= src.result.duration) {
+      // hold the final frame a moment, then back to the live table
+      replayHold = window.setTimeout(stopReplay, 700);
+      return;
+    }
+    replayRaf = requestAnimationFrame(step);
+  };
+  cancelAnimationFrame(replayRaf);
+  replayRaf = requestAnimationFrame(step);
+}
+
+/** End a replay (no-op when none is playing). Returns true if one was stopped. */
+export function stopReplay(): boolean {
+  if (!st.replay) return false;
+  cancelAnimationFrame(replayRaf);
+  clearTimeout(replayHold);
+  st.replay = null;
+  emit('replay');
+  requestDraw();
+  return true;
 }
 
 export function cueBlockedMsg(id: number, minElev: number | null) {
@@ -464,8 +540,8 @@ function finishShot() {
   st.potOptions = null;
   st.potLock = null;
   st.phase = 'setup';
-  // fresh stroke for the next shot: centre tip, level cue, middle power (aim kept)
-  st.shot = { ...st.shot, tipX: 0, tipY: 0, elevDeg: 0, speed: MID_SPEED };
+  // fresh stroke for the next shot: centre tip, level cue, default power (aim kept)
+  st.shot = { ...st.shot, ...freshStroke(false) };
   H.commit(hist, snapshot());
   emit('shot');
   emit('phase');
@@ -524,6 +600,7 @@ function restore(s: H.Snapshot) {
 
 /** Undo the last shot (or cancel the one playing). */
 export function undo() {
+  stopReplay();
   if (st.phase === 'animating') return backToSetup();
   H.touch(hist, snapshot());
   const s = H.undo(hist);
@@ -532,6 +609,7 @@ export function undo() {
 
 /** Back to the layout as it was dealt (Redo can step forward again). */
 export function resetToStart() {
+  stopReplay();
   if (st.phase === 'animating') backToSetup();
   H.touch(hist, snapshot());
   const s = H.toStart(hist);
@@ -540,6 +618,7 @@ export function resetToStart() {
 }
 
 export function redo() {
+  stopReplay();
   if (st.phase !== 'setup') return;
   H.touch(hist, snapshot());
   const s = H.redo(hist);
@@ -548,6 +627,7 @@ export function redo() {
 
 // ---------------- layout ----------------
 export function setLayout(balls: BallPlacement[], set: GenSet | null = null) {
+  stopReplay();
   st.balls = balls.map((b) => ({ ...b }));
   st.layoutSet = set;
   startGame(isBreakSet(set));
@@ -641,16 +721,13 @@ export function runGenerator(opts: { set?: GenSet; mode?: GenMode; seed?: number
   st.target = g.target ?? null;
   if (g.pocket) st.pocket = g.pocket;
   setLayout(g.balls, st.gen.set);
-  const isBreak = st.gen.set === 'eightBreak' || st.gen.set === 'nineBreak';
-  const patch: Partial<Shot> = { aimDeg: g.aimDeg ?? st.shot.aimDeg };
-  if (isBreak) Object.assign(patch, { speed: g.speed ?? 8, tipX: 0, tipY: 0, elevDeg: 0 });
-  else if (g.stroke) Object.assign(patch, g.stroke); // the stroke the generator verified
-  else if (st.shot.speed >= 7) patch.speed = DEFAULT_SHOT.speed;
-  if (!g.stroke && !isBreak) patch.elevDeg = 0;
-  setShot(patch);
+  const isBreak = isBreakSet(st.gen.set);
+  // every new layout starts from the fresh stroke; with a locked pot the aim is re-solved for it
+  setShot({ aimDeg: g.aimDeg ?? st.shot.aimDeg, ...freshStroke() });
   // a verified pot: show its line and keep it while the stroke is tuned
   if (!isBreak && g.stroke && g.target != null && g.pocket) {
     st.potLock = { target: g.target, pocket: g.pocket };
+    needResolve = st.settings.keepPotLine;
     emit('target');
   }
   emit('gen');
@@ -815,6 +892,7 @@ function bindPointer() {
   canvas.addEventListener('pointerdown', (e) => {
     capture(canvas, e);
     const [x, y] = eventWorld(e);
+    if (stopReplay()) return; // a tap ends the replay
     if (st.phase === 'animating') {
       // a tap during playback skips to where the balls stop
       finishShot();

@@ -25,6 +25,7 @@
         <button id="redoBtn" title="Redo shot (Ctrl+Shift+Z)"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg></i><span>Redo</span></button>
       </div>
       <button id="nextBtn" class="ghost" title="Next layout from the generator (N)"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l9 7-9 7z"/><path d="M18 5v14"/></svg></i><span>Next</span></button>
+      <button id="replayBtn" class="ghost" title="Replay the latest shot: what Export saves and shares (P)" disabled><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v5h5"/><path d="M10.5 9v6l4.5-3z" class="solid"/></svg></i><span>Replay</span></button>
       <button id="shootBtn" class="primary shoot" title="Shoot (Space)"><i><svg viewBox="0 0 24 24" aria-hidden="true" class="solid"><path d="M7 4.5v15l13-7.5z"/></svg></i><span>Shoot</span></button>
       <div class="dd">
         <button id="exportBtn" title="Export / share"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg></i><span>Export</span></button>
@@ -41,13 +42,16 @@
     </header>
 
     <main class="stage">
+      <div id="tableHead" class="table-head">
+        <span id="layoutChip" class="th-layout" title="Generator and layout option in use"></span>
+        <span id="tableChip" class="th-table"></span>
+        <span id="gameChip" class="th-game" hidden></span>
+      </div>
       <div class="canvas-wrap">
         <canvas id="table"></canvas>
         <div id="toast" class="toast"></div>
         <button id="shareReady" class="share-ready primary" hidden></button>
         <div class="rule-info">
-          <div id="layoutChip" class="game-chip layout-chip"></div>
-          <div id="gameChip" class="game-chip" hidden></div>
           <div id="foulBadge" class="foul-badge" hidden></div>
         </div>
         <div id="verdict" class="verdict" hidden>

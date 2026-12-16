@@ -79,6 +79,8 @@ export interface State {
   prediction: SimResult | null;
   /** the shot last played (its start position, stroke and result): what PNG / GIF / JSON export */
   lastShot: { tableKey: string; balls: BallPlacement[]; shot: Shot; result: SimResult } | null;
+  /** playing the latest shot again (display only; the live set-up is untouched) */
+  replay: { t: number } | null;
   /** per-ball orientation tracks for the current prediction (built lazily) */
   tracks: Map<number, OrientationTrack>;
   /** the cue stick would hit a ball: shot not allowed */
@@ -112,6 +114,7 @@ export const st: State = {
   potLock: null,
   prediction: null,
   lastShot: null,
+  replay: null,
   tracks: new Map(),
   cueBlock: null,
   phase: 'setup',
@@ -125,7 +128,7 @@ export const st: State = {
 };
 
 /** What changed; UI modules re-render the parts they care about. */
-export type Topic = 'shot' | 'layout' | 'params' | 'settings' | 'sim' | 'phase' | 'mode' | 'gen' | 'presets' | 'target' | 'history' | 'game' | 'verdict';
+export type Topic = 'shot' | 'layout' | 'params' | 'settings' | 'sim' | 'phase' | 'mode' | 'gen' | 'presets' | 'target' | 'history' | 'game' | 'verdict' | 'replay';
 type Listener = (t: Topic) => void;
 const listeners = new Set<Listener>();
 export function on(fn: Listener) {

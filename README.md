@@ -36,16 +36,22 @@ All constants live in `params.ts` and are editable in the app
 (Physics panel) — real tables differ mainly in cloth speed, ball cleanliness
 (throw) and cushions, so calibration matters more than model choice.
 
-## App (v0.11)
+## App (v0.13)
 
 **Main screen**: the table plus a right-hand panel:
 - **Tip**: tap one of the 25 presets (centre plus 3 rings × 8 directions) or drag to any point. Double-tap to centre.
   The picker is zoomed: its edge is the miscue limit (0.6 R).
 - **Cue elevation** from 0 to 90°. When it is above 0, only the upper half and sides can be struck (jump / massé).
-- **Power** bar.
+- **Power** bar: 0.2–5 m/s (default 2.5). On an 8-/9-ball break it is 0.2–11 m/s (default 9).
 - **Fine-aim** jog strip.
 
-Top bar: Aim · Move · Add · Remove · Lock | Reset · Undo · Redo | Next · **Shoot** · Export · ☰.
+Top bar: Aim · Move · Add · Remove · Lock | Reset · Undo · Redo | Next · Replay · **Shoot** · Export · ☰.
+
+A header above the table shows the generator and layout option in use (e.g. "3-ball · Snooker"), the table, and the
+game state. The table sits against the right-hand panel and under the header.
+
+**Replay** (P) plays the latest shot again from its starting position. That is exactly what Export saves and shares,
+so it works as a preview. A tap on the table, any stroke change, Shoot or Escape stops it.
 
 Look: dark glass cards with one gold accent.
 - The stroke card (Tip · Elev · Power · Fine aim) shows a live value on each section.
@@ -55,11 +61,11 @@ Look: dark glass cards with one gold accent.
 
 **Playing on**: after a shot the balls stay where they stopped and the next shot is played from there. Tap the table
 or press Shoot during the animation to skip to the end. **Undo / Redo** step through any number of shots. **Reset**
-goes back to the layout as it was dealt, and Redo can still step forward from there. After each shot the stroke resets:
-centre tip, level cue, middle power. A scratch gives ball in hand: the cue ball goes on the head spot in Move mode.
+goes back to the layout as it was dealt, and Redo can still step forward from there. Every new shot (after a shot, and after Next
+or any new layout) starts from the same stroke: centre tip, level cue, default power. A scratch gives ball in hand: the cue ball goes on the head spot in Move mode.
 
 **Rules (APA/CPA 8-ball & 9-ball, `references/8-9-ball-Rules.pdf`)**: every shot is judged. 8-ball layouts use
-8-ball rules; 9-ball, 2-ball and 3-ball layouts use rotation (hit the lowest ball first). A chip at the bottom left shows
+8-ball rules; 9-ball, 2-ball and 3-ball layouts use rotation (hit the lowest ball first). The header above the table shows
 the game state (open table / your group / on the 8 / on the 3), and in Aim mode a red badge warns when the predicted
 shot would foul. After a foul, an illegal break or the end of a game, a notice lists what happened with the rule
 numbers. **Continue** applies the penalty (ball in hand in Move mode, a fouled 9 spotted, rerack, new rack);

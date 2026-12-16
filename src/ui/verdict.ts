@@ -5,6 +5,7 @@ import { on, st } from '../state';
 export function initVerdict() {
   const chip = document.getElementById('gameChip')!;
   const layoutChip = document.getElementById('layoutChip')!;
+  const tableChip = document.getElementById('tableChip')!;
   const badge = document.getElementById('foulBadge')!;
   const modal = document.getElementById('verdict')!;
   const title = modal.querySelector('h2')!;
@@ -18,6 +19,7 @@ export function initVerdict() {
 
   const syncChip = () => {
     layoutChip.textContent = C.layoutLabel();
+    tableChip.textContent = C.tableLabel();
     const s = C.gameStatus();
     chip.textContent = s;
     chip.hidden = !s;
@@ -50,7 +52,7 @@ export function initVerdict() {
   };
 
   on((t) => {
-    if (t === 'game' || t === 'layout' || t === 'history' || t === 'gen') syncChip();
+    if (t === 'game' || t === 'layout' || t === 'history' || t === 'gen' || t === 'settings') syncChip();
     if (t === 'sim' || t === 'mode' || t === 'phase' || t === 'verdict') syncBadge();
     if (t === 'verdict') syncModal();
   });
