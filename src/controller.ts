@@ -7,17 +7,17 @@ import { makeBall, type Ball } from './physics/ball';
 import type { Shot } from './physics/collisions';
 import { buildTrack, omegaAt, orientationAt, type OrientationTrack, type Quat } from './physics/orientation';
 import { BLOCKER_ID, simulate, type SimResult } from './physics/simulate';
-import { makeTable, POCKET_NAMES, TABLE_SPECS, type PocketId } from './physics/table';
+import { makeTable, POCKET_NAMES, tableSpec, type PocketId } from './physics/table';
 import { clampElev, clampTip } from './tip';
 import { GEN_MODES, GEN_SETS, generate, type BallCount, type GenMode, type GenSet } from './generator';
 import { DEFAULT_CUE_ORIENT, drawScene, OBJ_ORIENT, View, type Overlay } from './render';
 import { DEFAULT_SHOT, headSpot, toHash, toJSON, type BallPlacement, type Scenario } from './scenario';
 import * as H from './history';
-import { cueObstruction } from './physics/cue';
+import { CUE_CHECK_MIN_ELEV, cueObstruction } from './physics/cue';
 import { DEFAULT_BREAK_SPEED, DEFAULT_SPEED, SPEED_MAX_BREAK, SPEED_MAX_SHOT } from './power';
 import { diffFromDefault } from './physicsPresets';
 import { emit, KEYS, saveJSON, st } from './state';
-import { judgeShot, legalFirst, newGame, ruleSetFor, spotBalls, statusLine, type Verdict } from './rules';
+import { judgeShot, legalFirst, lowestLegal, newGame, ruleSetFor, spotBalls, statusLine, type Verdict } from './rules';
 
 const R = () => st.params.R;
 export const toBalls = (list: BallPlacement[]): Ball[] => list.map((b) => makeBall(b.id, b.x, b.y));
@@ -186,7 +186,7 @@ function runSim() {
   }
   st.tracks = new Map();
   const wasBlocked = st.cueBlock?.blockedBy != null;
-  st.cueBlock = st.balls.some((b) => b.id === 0) ? cueObstruction(st.balls, 0, st.shot, st.params) : null;
+  st.cueBlock = st.balls.some((b) => b.id === 0) ? cueObstruction(st.balls, 0, st.shot, st.params, cueCheckMin()) : null;
   if (st.cueBlock?.blockedBy != null && !wasBlocked) toast(cueBlockedMsg(st.cueBlock.blockedBy, st.cueBlock.minElevDeg));
   st.prediction = st.balls.some((b) => b.id === 0) ? simulate(st.table, toBalls(st.balls), 0, st.shot, st.params) : null;
   st.previewFoul = previewFoul();
@@ -238,6 +238,12 @@ export function restartGame() {
 
 export const gameStatus = () => (st.game ? statusLine(st.game, st.balls) : '');
 
+/** Back-snooker coaching checks the stick at every elevation; elsewhere a shallow cue is taken as clearing. */
+function cueCheckMin(): number {
+  const info = GEN_SETS.find((s) => s.key === st.layoutSet);
+  return info?.modes && st.gen.mode === 'backSnooker' && !st.layoutFrom ? 0 : CUE_CHECK_MIN_ELEV;
+}
+
 /** What is being played: layout set, plus its mode (2-/3-ball) or ball count (8-/9-ball random). */
 export function layoutLabel(): string {
   const info = GEN_SETS.find((s) => s.key === st.layoutSet);
@@ -261,12 +267,46 @@ export function importLayout(balls: BallPlacement[]) {
   setLayout(balls, set, false);
   st.layoutFrom = 'image';
   setShot(freshStroke(false));
+  autoAim();
   emit('gen');
   emit('layout');
 }
 
+// ---------------- auto-aim ----------------
+/**
+ * Aim at the lowest legal ball: a pot of it with the current stroke when one is
+ * makeable (smallest cut, no scratch; the pot line is locked), else straight at it.
+ */
+export function autoAim() {
+  if (!st.settings.autoAim || st.phase !== 'setup' || isBreakNow()) return;
+  const cue = st.balls.find((b) => b.id === 0);
+  const t = lowestLegal(st.game, st.balls);
+  if (!cue || t == null) return;
+  const ob = st.balls.find((b) => b.id === t)!;
+  const toBall = (Math.atan2(ob.y - cue.y, ob.x - cue.x) * 180) / Math.PI;
+  st.target = t;
+  st.potOptions = null;
+  st.potLock = null;
+  const opts = pottablePockets(st.table, toBalls(st.balls), 0, t, st.shot, st.params).filter((o) => !o.scratch);
+  const cut = (o: { pocket: PocketId }) => {
+    const p = pocketPoint(o.pocket);
+    return Math.abs(normAim((Math.atan2(p.y - ob.y, p.x - ob.x) * 180) / Math.PI - toBall));
+  };
+  const best = opts.sort((a, b) => cut(a) - cut(b))[0];
+  if (best) {
+    st.pocket = best.pocket;
+    st.potLock = { target: t, pocket: best.pocket };
+    if (st.game?.rules === '8' && t === 8) {
+      st.game = { ...st.game, marked: best.pocket };
+      emit('game');
+    }
+  }
+  emit('target');
+  setShot({ aimDeg: best ? best.aimDeg : toBall });
+}
+
 /** Short table name for the header, e.g. "9 ft tournament". */
-export const tableLabel = () => (TABLE_SPECS[st.settings.tableKey]?.name ?? '').split(':')[0];
+export const tableLabel = () => (tableSpec(st.settings.tableKey)?.name ?? '').split(':')[0].replace(' (from picture)', '');
 
 /** The notice after an illegal shot / game end: keep the result, or take the shot back. */
 export function resolveVerdict(choice: 'continue' | 'reset') {
@@ -305,6 +345,7 @@ export function resolveVerdict(choice: 'continue' | 'reset') {
     toast(`Ball in hand${v.next.players === 2 ? ` for P${v.next.turn}` : ''}: drag the cue ball, then Aim`);
   }
   st.game = v.next;
+  autoAim();
   H.replaceTop(hist, snapshot());
   emit('layout');
   emit('game');
@@ -578,6 +619,7 @@ function finishShot() {
   st.phase = 'setup';
   // fresh stroke for the next shot: centre tip, level cue, default power (aim kept)
   st.shot = { ...st.shot, ...freshStroke(false) };
+  if (!(v && !clean)) autoAim(); // a foul waits for the notice: Continue aims, Reset undoes
   H.commit(hist, snapshot());
   emit('shot');
   emit('phase');
@@ -764,11 +806,12 @@ export function runGenerator(opts: { set?: GenSet; mode?: GenMode; seed?: number
   // every new layout starts from the fresh stroke; with a locked pot the aim is re-solved for it
   setShot({ aimDeg: g.aimDeg ?? st.shot.aimDeg, ...freshStroke() });
   // a verified pot: show its line and keep it while the stroke is tuned
+  const hidden = GEN_SETS.find((s) => s.key === st.gen.set)?.modes && ['snooker', 'safety', 'backSnooker'].includes(st.gen.mode);
   if (!isBreak && g.stroke && g.target != null && g.pocket) {
     st.potLock = { target: g.target, pocket: g.pocket };
     needResolve = st.settings.keepPotLine;
     emit('target');
-  }
+  } else if (!isBreak && !hidden) autoAim();
   emit('gen');
   toast(g.note);
 }
@@ -780,9 +823,11 @@ export function next() {
 
 // ---------------- table / params / scenario ----------------
 export function setTable(key: string, rescale: boolean) {
+  const spec = tableSpec(key);
+  if (!spec) return;
   const old = st.table;
   st.settings.tableKey = key;
-  st.table = makeTable(TABLE_SPECS[key]);
+  st.table = makeTable(spec);
   if (rescale)
     for (const b of st.balls) {
       b.x *= st.table.L / old.L;

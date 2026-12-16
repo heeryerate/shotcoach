@@ -69,6 +69,17 @@ export function legalFirst(game: GameState, balls: { id: number }[]): { ids: num
   return mine.length ? { ids: mine, label: g } : { ids: ids.includes(8) ? [8] : [], label: 'the 8' };
 }
 
+/**
+ * The ball to aim at: 9-ball, the lowest on the table; 8-ball, the lowest of
+ * the shooter's group (open table: the lowest but the 8), the 8 last. Without
+ * rules, the lowest object ball. The blocker is never a target.
+ */
+export function lowestLegal(game: GameState | null, balls: { id: number }[]): number | null {
+  const ids = game ? legalFirst(game, balls).ids : objIds(balls);
+  const pool = ids.filter((id) => id !== BLOCKER_ID && balls.some((b) => b.id === id));
+  return pool.length ? Math.min(...pool) : null;
+}
+
 export function ruleSetFor(set: string | null, override: 'auto' | '8' | '9' | 'off', balls: { id: number }[]): RuleSet | null {
   if (override === 'off') return null;
   if (override !== 'auto') return override;

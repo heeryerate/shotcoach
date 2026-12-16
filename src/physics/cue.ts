@@ -50,8 +50,9 @@ export function stickHits(balls: Pt[], cueId: number, shot: Shot, P: PhysicsPara
   return best;
 }
 
-export function cueObstruction(balls: Pt[], cueId: number, shot: Shot, P: PhysicsParams): CueBlock {
-  if (shot.elevDeg < CUE_CHECK_MIN_ELEV) return { blockedBy: null, minElevDeg: null };
+/** `minElev`: below it the stick is taken as clearing (0 checks every stroke: back-snooker coaching). */
+export function cueObstruction(balls: Pt[], cueId: number, shot: Shot, P: PhysicsParams, minElev = CUE_CHECK_MIN_ELEV): CueBlock {
+  if (shot.elevDeg < minElev) return { blockedBy: null, minElevDeg: null };
   const blockedBy = stickHits(balls, cueId, shot, P);
   if (blockedBy == null) return { blockedBy: null, minElevDeg: null };
   for (let e = Math.max(1, Math.ceil(shot.elevDeg)); e <= 89; e++) {

@@ -1,5 +1,5 @@
 import * as C from './controller';
-import { TABLE_SPECS } from './physics/table';
+import { tableSpec } from './physics/table';
 import { GEN_MODES, GEN_SETS, type BallCount, type GenMode, type GenSet } from './generator';
 import { allPresets, loadUserPresets, resolve } from './physicsPresets';
 import { fromHash, fromJSON, type Scenario } from './scenario';
@@ -25,7 +25,7 @@ if (savedVersion < 2) Object.assign(st.settings, { rotatingMarks: true, spinArro
 }
 // v5: tables follow references/pool-table-reference. The old "8ft" was 88×44, now "8ft-home"; the 7 ft bar box is gone.
 if (savedVersion < 5 && (st.settings.tableKey === '8ft' || st.settings.tableKey === '7ft')) st.settings.tableKey = '8ft-home';
-if (!TABLE_SPECS[st.settings.tableKey]) st.settings.tableKey = '9ft';
+if (!tableSpec(st.settings.tableKey)) st.settings.tableKey = '9ft';
 st.settings.settingsVersion = DEFAULT_SETTINGS.settingsVersion;
 for (const k of ['tipDot', 'spinCam'] as const) delete (st.settings as unknown as Record<string, unknown>)[k];
 const gen = loadJSON<{ set: GenSet; mode: GenMode; count?: BallCount }>(KEYS.gen);

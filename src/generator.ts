@@ -55,7 +55,7 @@ export function legalTargets(set: GenSet, balls: BallPlacement[]): number[] {
   const ids = balls.map((b) => b.id).filter((id) => id !== 0 && id !== BLOCKER_ID);
   if (ids.length === 0) return [];
   if (isEightBall(set)) {
-    const others = ids.filter((id) => id !== 8);
+    const others = ids.filter((id) => id !== 8).sort((a, b) => a - b);
     return others.length ? others : [8];
   }
   return [Math.min(...ids)];

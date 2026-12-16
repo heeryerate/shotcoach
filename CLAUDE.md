@@ -34,6 +34,11 @@ Target: web first, then iOS via Capacitor. See README.md for features/roadmap.
   - `detect.ts`: pockets → corners (BL, BR, TR, TL), the focal length from the cloth homography so balls map on
     the plane z = R, ball regions, and colour guesses (cue and 8 only);
   - `place.ts`: clamping, the 2R + 1e-4 separation, provisional numbers.
+  - `size.ts`: the table size from the ball radius by area (`ImgBall.rArea`) against the mapped radius, and the
+    aspect only when both vanishing points are finite (else 2:1). `suggestTable` picks a spec within 6%, else a
+    custom size.
+  - Custom tables are the key `custom:<L>x<W>` (inches). `tableSpec(key)` in `table.ts` resolves every table key:
+    never index `TABLE_SPECS` with `st.settings.tableKey`.
   - `src/ui/importImage.ts` is the review screen. `st.layoutFrom = 'image'` (header "· from image") is saved in the
     scenario's `layout.from`.
 - Replay (`st.replay`) is display-only: `draw()` paints `st.lastShot` instead of the live set-up while it plays.
@@ -46,10 +51,14 @@ Target: web first, then iOS via Capacitor. See README.md for features/roadmap.
 - Play continues: `finishShot` (controller) commits the final positions to `st.balls` and to the pure undo/redo
   stack in `src/history.ts`. `setLayout` resets that stack.
 - Generator: id 16 (`BLOCKER_ID`, defined in `simulate.ts`) is the grey "B" ball. It is a normal ball in physics, but it is
-  never a target, and in the rules it is neutral (respotted). `cueObstruction` ignores cues below `CUE_CHECK_MIN_ELEV` (10°).
+  never a target, and in the rules it is neutral (respotted). `cueObstruction` ignores cues below `CUE_CHECK_MIN_ELEV` (10°),
+  except in back-snooker mode (`cueCheckMin()` in the controller passes 0).
   `src/physics/cue.ts` checks whether the cue stick hits a ball, and the controller refuses blocked shots. Modes apply to 2-/3-ball only,
   and `setIds` picks the ball subset for 8-/9-ball random.
 - `src/tip.ts`: tip presets, snapping and clamping. An elevated cue (elevDeg > 0) forces tipY ≥ 0, enforced in `setShot`.
+- Auto-aim (`autoAim` in the controller, `st.settings.autoAim`) targets `lowestLegal(game, balls)` from `rules.ts`.
+  It runs after a shot (not after a foul until Continue), after import, and on generator deals, except breaks and
+  hidden-target modes. It never runs on undo/redo.
 - Pot lock (`st.potLock`): after the user picks a target and pocket, stroke changes re-solve the aim in `runSim` when
   `keepPotLine` is on. Manual aim (`aimManually`) releases it.
 - `src/physics/orientation.ts` integrates ball orientation from the recorded angular velocity (`PathSegment.w*`)

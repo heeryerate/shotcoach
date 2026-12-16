@@ -96,7 +96,23 @@ export const TABLE_SPECS: Record<string, TableSpec> = {
   '9ft': { name: '9 ft tournament: 100″ × 50″ (WPA)', standard: 'WPA', length: 100 * IN, width: 50 * IN, ...common },
   '8ft': { name: '8 ft: 92″ × 46″ (WPA)', standard: 'WPA', length: 92 * IN, width: 46 * IN, ...common },
   '8ft-home': { name: '8 ft home: 88″ × 44″', standard: 'home', length: 88 * IN, width: 44 * IN, ...common },
+  '7ft': { name: '7 ft bar box: 78″ × 39″', standard: 'home', length: 78 * IN, width: 39 * IN, ...common },
 };
+
+const fmtIn = (v: number) => String(Math.round(v * 2) / 2);
+/** Key of a temporary table of any size (inches), e.g. `custom:81x40.5`. */
+export const customTableKey = (lengthM: number, widthM: number) => `custom:${fmtIn(lengthM / IN)}x${fmtIn(widthM / IN)}`;
+
+/** A table spec by key: a built-in one, or a temporary `custom:<L>x<W>` (inches). */
+export function tableSpec(key: string): TableSpec | undefined {
+  if (TABLE_SPECS[key]) return TABLE_SPECS[key];
+  const m = /^custom:(\d+(?:\.\d+)?)x(\d+(?:\.\d+)?)$/.exec(key);
+  if (!m) return undefined;
+  const L = +m[1];
+  const W = +m[2];
+  if (!(L >= 40 && L <= 160 && W >= 20 && W <= 80 && L > W)) return undefined;
+  return { name: `Custom ${L}″ × ${W}″ (from picture)`, standard: 'home', length: L * IN, width: W * IN, ...common };
+}
 
 const sub = (a: Vec2, b: Vec2): Vec2 => ({ x: a.x - b.x, y: a.y - b.y });
 const add = (a: Vec2, b: Vec2): Vec2 => ({ x: a.x + b.x, y: a.y + b.y });

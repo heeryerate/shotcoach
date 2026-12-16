@@ -1,6 +1,6 @@
 import * as C from '../controller';
 import { DEFAULT_PARAMS } from '../physics/params';
-import { TABLE_SPECS } from '../physics/table';
+import { tableSpec } from '../physics/table';
 import { allPresets, resolve, sameParams } from '../physicsPresets';
 import { GEN_MODES, GEN_SETS } from '../generator';
 import type { Scenario } from '../scenario';
@@ -8,7 +8,7 @@ import { emit, KEYS, saveJSON, st } from '../state';
 
 /** Load a scenario (file, link or autosave) into the app. */
 export function applyScenario(s: Scenario) {
-  if (TABLE_SPECS[s.table] && s.table !== st.settings.tableKey) C.setTable(s.table, false);
+  if (tableSpec(s.table) && s.table !== st.settings.tableKey) C.setTable(s.table, false);
   // a scenario without physics values (e.g. a share link) keeps the active preset
   if (s.params && Object.keys(s.params).length) {
     st.params = { ...DEFAULT_PARAMS, ...s.params };

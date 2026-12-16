@@ -1,5 +1,5 @@
 import * as C from '../../controller';
-import { TABLE_SPECS } from '../../physics/table';
+import { TABLE_SPECS, tableSpec } from '../../physics/table';
 import { emit, KEYS, on, saveJSON, st, type Settings } from '../../state';
 
 type Choice = [value: string, label: string];
@@ -13,6 +13,7 @@ export function initSettingsTab(root: HTMLElement) {
   root.innerHTML = `
     <h3>Table</h3>
     ${radios('setTable', Object.entries(TABLE_SPECS).map(([k, v]) => [k, v.name]))}
+    <div class="opts" id="customTableOpt" hidden><label><input type="radio" name="setTable" value="" /> <span></span></label></div>
     <h3>Cloth</h3>
     ${radios('setCloth', [
       ['green', 'Green'],
@@ -50,6 +51,7 @@ export function initSettingsTab(root: HTMLElement) {
 
     <h3>Aiming</h3>
     <div class="opts">${check('setKeepLine', 'Keep pot line when changing tip / power / elevation')}</div>
+    <div class="opts">${check('setAutoAim', 'Auto-aim at the lowest legal ball after each shot')}</div>
 
     <h3>Rules (APA)</h3>
     ${radios('setRules', [
@@ -116,7 +118,7 @@ export function initSettingsTab(root: HTMLElement) {
     s().playback = parseFloat(v);
     changed();
   });
-  const bool = (id: string, key: 'rotatingMarks' | 'spinArrows' | 'rotateObjects' | 'keepPotLine' | 'jumpFoul' | 'firstContactOnly', after?: () => void) =>
+  const bool = (id: string, key: 'rotatingMarks' | 'spinArrows' | 'rotateObjects' | 'keepPotLine' | 'autoAim' | 'jumpFoul' | 'firstContactOnly', after?: () => void) =>
     q<HTMLInputElement>(`#${id}`).addEventListener('change', (e) => {
       s()[key] = (e.target as HTMLInputElement).checked;
       changed();
@@ -126,10 +128,19 @@ export function initSettingsTab(root: HTMLElement) {
   bool('setArrows', 'spinArrows');
   bool('setRotObj', 'rotateObjects');
   bool('setKeepLine', 'keepPotLine');
+  bool('setAutoAim', 'autoAim', () => C.autoAim());
   bool('setFirstOnly', 'firstContactOnly');
   bool('setJumpFoul', 'jumpFoul', () => C.requestSim());
 
   function sync() {
+    // a temporary table from a picture shows as one more choice while it is active
+    const custom = !TABLE_SPECS[s().tableKey] ? tableSpec(s().tableKey) : undefined;
+    const co = q<HTMLElement>('#customTableOpt');
+    co.hidden = !custom;
+    if (custom) {
+      co.querySelector('input')!.value = s().tableKey;
+      co.querySelector('span')!.textContent = custom.name;
+    }
     setRadio('setTable', s().tableKey);
     setRadio('setGrid', s().grid);
     setRadio('setCloth', s().cloth);
@@ -142,6 +153,7 @@ export function initSettingsTab(root: HTMLElement) {
     q<HTMLInputElement>('#setArrows').checked = s().spinArrows;
     q<HTMLInputElement>('#setRotObj').checked = s().rotateObjects;
     q<HTMLInputElement>('#setKeepLine').checked = s().keepPotLine;
+    q<HTMLInputElement>('#setAutoAim').checked = s().autoAim;
     q<HTMLInputElement>('#setFirstOnly').checked = s().firstContactOnly;
     q<HTMLInputElement>('#setJumpFoul').checked = s().jumpFoul;
   }

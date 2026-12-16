@@ -8,6 +8,8 @@ import * as C from '../controller';
 import { applyH, type Pt } from '../imageImport/homography';
 import { colourGuesses, detect, tableMapping, type ImgBall, type TableMapping } from '../imageImport/detect';
 import { placeBalls, provisionalIds } from '../imageImport/place';
+import { estimateSize, suggestTable } from '../imageImport/size';
+import { customTableKey, makeTable, TABLE_SPECS, tableSpec, type Table } from '../physics/table';
 import { readEmbedded } from '../embed';
 import { BLOCKER_ID } from '../physics/simulate';
 import { fromHash, fromJSON } from '../scenario';
@@ -32,6 +34,11 @@ export function initImageImport() {
   let balls: ImgBall[] = [];
   let map: TableMapping | null = null;
   let adding = false;
+  // the table the picture is read onto: the current one, or the size the picture suggests (the user picks)
+  let tableKey = st.settings.tableKey;
+  let tbl: Table = st.table;
+  let suggestedKey: string | null = null;
+  let sizeNote = '';
   // picture → screen
   let s = 1;
   let ox = 0;
@@ -165,6 +172,7 @@ export function initImageImport() {
       const d = detect(data!, st.table, R());
       corners = d.corners;
       balls = d.balls;
+      sizeTable(d.found);
       remap();
       const unknown = balls.filter((b) => b.id == null).length;
       say(
@@ -175,9 +183,60 @@ export function initImageImport() {
     }, 30);
   }
 
+  // ---------- table size ----------
+  const IN = 0.0254;
+  const short = (key: string) => (tableSpec(key)?.name ?? key).split(':')[0].replace(' (from picture)', '');
+  /** Estimate the photographed table's size and preselect the closest table (or a custom size). */
+  function sizeTable(found: boolean) {
+    const cur = st.settings.tableKey;
+    const est = found && data ? estimateSize(balls, corners, st.table, R(), data.width, data.height) : null;
+    suggestedKey = null;
+    if (!est) {
+      sizeNote = found ? 'No balls to judge the table size by: keeping the current table.' : '';
+    } else {
+      const sg = suggestTable(est);
+      suggestedKey = sg.key ?? customTableKey(sg.lengthM, sg.widthM);
+      const pct = Math.round((est.ratio - 1) * 100);
+      const look = Math.abs(pct) < 3 ? 'The balls look the right size for our ' : `The balls look ${Math.abs(pct)}% ${pct > 0 ? 'larger' : 'smaller'} than on our `;
+      const w = Math.round((est.widthM / IN) * 2) / 2;
+      sizeNote =
+        `${look}${short(cur)}: the picture looks like ` +
+        (sg.key ? `a ${short(sg.key)} table (≈ ${w}″ wide).` : `a ${w}″ × ${Math.round((est.lengthM / IN) * 2) / 2}″ table, no standard size: a temporary custom table.`) +
+        ' Pick the table to place the balls on.';
+    }
+    pickTable(suggestedKey ?? cur);
+  }
+  function pickTable(key: string) {
+    const spec = tableSpec(key);
+    if (!spec) return;
+    tableKey = key;
+    tbl = key === st.settings.tableKey ? st.table : makeTable(spec);
+    renderTableChips();
+  }
+  function renderTableChips() {
+    const box = $('impTable');
+    const keys = Object.keys(TABLE_SPECS);
+    for (const k of [st.settings.tableKey, suggestedKey]) if (k && !keys.includes(k)) keys.push(k);
+    box.querySelector('.imp-table-note')!.textContent = sizeNote;
+    box.querySelector('.imp-table-chips')!.innerHTML = keys
+      .map((k) => {
+        const tags = [k === st.settings.tableKey ? 'current' : '', k === suggestedKey ? 'suggested' : ''].filter(Boolean).join(' · ');
+        const label = tableSpec(k)!.name.includes('from picture') ? `Custom ${short(k).replace('Custom ', '')}` : short(k);
+        return `<button data-table="${k}" class="${k === tableKey ? 'on' : ''}${k === suggestedKey ? ' sug' : ''}">${label}${tags ? `<small>${tags}</small>` : ''}</button>`;
+      })
+      .join('');
+  }
+  $('impTable').addEventListener('click', (e) => {
+    const k = (e.target as HTMLElement).closest<HTMLElement>('[data-table]')?.dataset.table;
+    if (k) {
+      pickTable(k);
+      remap();
+    }
+  });
+
   // ---------- geometry ----------
   function remap() {
-    map = data ? tableMapping(corners, st.table, R(), data.width, data.height) : null;
+    map = data ? tableMapping(corners, tbl, R(), data.width, data.height) : null;
     draw();
   }
   const toScreen = ([x, y]: Pt): Pt => [ox + x * s, oy + y * s];
@@ -193,8 +252,8 @@ export function initImageImport() {
     const ids = provisionalIds(raw);
     const placed = placeBalls(
       raw.map((b, i) => ({ id: ids[i], x: b.x, y: b.y })),
-      st.table.L,
-      st.table.W,
+      tbl.L,
+      tbl.W,
       R(),
     );
     return { placed, guessed: ids.filter((_, i) => balls[i].id == null) };
@@ -221,7 +280,7 @@ export function initImageImport() {
     ctx.drawImage(image, ox, oy, data.width * s, data.height * s);
     if (map) {
       // the cushion-nose outline and the pockets, as our table sees them
-      const T = st.table;
+      const T = tbl;
       const outline: Pt[] = [
         [0, 0],
         [T.L, 0],
@@ -300,7 +359,7 @@ export function initImageImport() {
   function drawPreview() {
     const { ctx, w, h } = fit(prev);
     ctx.clearRect(0, 0, w, h);
-    const v = new View(st.table, w, h);
+    const v = new View(tbl, w, h);
     v.fit(w, h, false);
     const { placed } = layout();
     drawScene(ctx, v, placed, R(), { grid: st.settings.grid, cloth: st.settings.cloth, cueStyle: st.settings.cueStyle });
@@ -431,8 +490,11 @@ export function initImageImport() {
       return;
     }
     close();
+    const switched = tableKey !== st.settings.tableKey;
+    if (switched) C.setTable(tableKey, false);
     C.importLayout(placed);
-    C.toast(guessed.length ? `Imported. Guessed: ${guessed.join(', ')}. Check them in Move mode.` : 'Imported from the picture.');
+    const on = switched ? ` Table: ${short(tableKey)}.` : '';
+    C.toast(guessed.length ? `Imported. Guessed: ${guessed.join(', ')}. Check them in Move mode.${on}` : `Imported from the picture.${on}`);
   });
   window.addEventListener('keydown', (e) => {
     if (modal.hidden) return;

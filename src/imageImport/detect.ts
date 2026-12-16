@@ -32,6 +32,8 @@ export interface ImgBall {
   y: number;
   /** image radius */
   r: number;
+  /** finer radius from the area (rows of the ball only, so a contact shadow below is left out); for sizing the table */
+  rArea?: number;
   /** 0 = cue, 1..15, or null = not known yet */
   id: number | null;
   /** likely numbers by colour, best first */
@@ -359,7 +361,9 @@ export function findBalls(img: RGBAImage, map: TableMapping, table: Table, R: nu
     if (rImg < expect * 0.6 || rImg > expect * 1.6) continue;
     if (h < w * 0.6 || h > w * 2.2) continue; // lines, diamonds (a contact shadow makes a ball taller)
     if (c.n < Math.PI * rImg * rImg * 0.35) continue; // thin rings, text
-    out.push({ x: cx, y: cy, r: rImg, ...classify(data, c) });
+    const yMax = c.y0 + 2 * rImg;
+    const inBall = c.pixels.filter((i) => Math.floor(i / W) < yMax).length;
+    out.push({ x: cx, y: cy, r: rImg, rArea: Math.sqrt(inBall / Math.PI), ...classify(data, c) });
   }
   // one of each number: the most confident claim keeps it
   for (const id of [0, 8]) {

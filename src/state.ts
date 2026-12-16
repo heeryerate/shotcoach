@@ -31,6 +31,8 @@ export interface Settings {
   rotateObjects: boolean;
   /** with a target and pocket chosen, re-aim so tip/power/elevation changes keep the pot */
   keepPotLine: boolean;
+  /** each new position aims at the lowest legal ball (a pot of it when one is makeable) */
+  autoAim: boolean;
   /** APA rules: auto picks 8-ball for 8-ball layouts, rotation (9-ball) otherwise */
   rules: 'auto' | '8' | '9' | 'off';
   /** 1 = solo practice, 2 = two players alternating */
@@ -53,6 +55,7 @@ export const DEFAULT_SETTINGS: Settings = {
   playback: 1,
   rotateObjects: true,
   keepPotLine: true,
+  autoAim: true,
   rules: 'auto',
   players: 1,
   jumpFoul: false,

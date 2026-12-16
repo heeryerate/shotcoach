@@ -73,7 +73,18 @@ table. It runs in the page and nothing is uploaded.
 - Drag the handles or balls to correct them, **+ Ball** adds one the detector missed, and **Rotate** turns the
   table. A live preview shows the result on our table.
 - **Apply** plays on as 9-ball (or 8-ball if any of 10–15 is present), with the header showing "from image".
+- **Table size:** the picture's table size is estimated from how big the balls look next to it. The estimate is
+  matched to 9 ft, 8 ft, 8 ft home or 7 ft bar box; anything else becomes a temporary custom table (for example
+  "Custom 70″ × 35″"). The best match is preselected, and you choose before Apply.
 - *AI detect* is a placeholder for later.
+
+**Auto-aim** (Settings, on by default): every new position aims at the lowest legal ball. In 9-ball that is the
+lowest ball on the table. In 8-ball it is the lowest ball of your group (on an open table, the lowest ball but the
+8), and the 8 comes last. When a pot of that ball can be made with the stroke on the controls, its pot line is
+locked; otherwise the cue aims straight at the ball. Snooker, safety and back-snooker deals keep their own aim.
+
+**Back snooker** checks the cue stick at every elevation. Elsewhere a cue below 10° is taken as clearing the balls
+behind it.
 
 **Replay** (P) plays the latest shot again from its starting position. That is exactly what Export saves and shares,
 so it works as a preview. A tap on the table, any stroke change, Shoot or Escape stops it.

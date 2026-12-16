@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { applyH, invertH, solveHomography, type Pt } from '../src/imageImport/homography';
 import { CORNER_IDS, detect, tableMapping } from '../src/imageImport/detect';
 import { DEFAULT_PARAMS as P } from '../src/physics/params';
-import { makeTable } from '../src/physics/table';
+import { makeTable, TABLE_SPECS, tableSpec, customTableKey } from '../src/physics/table';
+import { estimateSize, suggestTable } from '../src/imageImport/size';
 import { placeBalls, provisionalIds } from '../src/imageImport/place';
 
 const T = makeTable();
+const TBL = T;
 const R = P.R;
 
 describe('homography', () => {
@@ -50,8 +52,8 @@ const norm = (a: V3): V3 => {
   return [a[0] / l, a[1] / l, a[2] / l];
 };
 
-function camera(W: number, H: number) {
-  const C: V3 = [-1.7, T.W / 2 + 0.1, 2.3];
+function camera(W: number, H: number, T = TBL, skew = 0) {
+  const C: V3 = [-1.7 + skew * 0.3, T.W / 2 + 0.1 + skew, 2.3];
   const fwd = norm(sub([T.L * 0.45, T.W / 2, 0], C));
   const right = norm(cross(fwd, [0, 0, 1]));
   const down = cross(fwd, right);
@@ -64,10 +66,10 @@ function camera(W: number, H: number) {
   return { project, f };
 }
 
-function render(balls: { id: number; x: number; y: number; rgb: V3 }[]) {
+function render(balls: { id: number; x: number; y: number; rgb: V3 }[], T = TBL, skew = 0) {
   const W = 800;
   const H = 600;
-  const cam = camera(W, H);
+  const cam = camera(W, H, T, skew);
   const data = new Uint8ClampedArray(W * H * 4);
   // cloth plane z = 0: map world → image, then each pixel back to the cloth
   const quad: Pt[] = [
@@ -162,5 +164,52 @@ describe('placing imported balls', () => {
         { x: 0, y: 0, id: 8 },
       ]),
     ).toEqual([0, 14, 6, 1, 8]);
+  });
+});
+
+describe('table size from the picture', () => {
+  const balls = (t: { L: number; W: number }) => [
+    { id: 0, x: t.L * 0.25, y: t.W * 0.7, rgb: [235, 235, 230] as V3 },
+    { id: 8, x: t.L * 0.75, y: t.W * 0.25, rgb: [15, 15, 18] as V3 },
+    { id: 3, x: t.L * 0.5, y: t.W * 0.45, rgb: [200, 30, 30] as V3 },
+    { id: 6, x: t.L * 0.35, y: t.W * 0.2, rgb: [30, 140, 90] as V3 },
+    { id: 2, x: t.L * 0.6, y: t.W * 0.8, rgb: [30, 60, 200] as V3 },
+  ];
+  // read every picture as if our table were the 9 ft
+  const read = (tb: ReturnType<typeof makeTable>, skew = 0) => {
+    const { img } = render(balls(tb), tb, skew);
+    const d = detect(img, T, R);
+    expect(d.found).toBe(true);
+    return estimateSize(d.balls, d.corners, T, R, img.width, img.height)!;
+  };
+  for (const key of ['9ft', '8ft', '7ft']) {
+    it(`a ${key} picture suggests ${key}`, () => {
+      const tb = makeTable(TABLE_SPECS[key]);
+      const est = read(tb);
+      expect(Math.abs(est.widthM - tb.W) / tb.W).toBeLessThan(0.03);
+      expect(suggestTable(est).key).toBe(key);
+    });
+  }
+  it('an odd size (70″ × 35″) becomes a custom table close to it', () => {
+    const tb = makeTable(tableSpec('custom:70x35')!);
+    const s = suggestTable(read(tb));
+    expect(s.key).toBeNull();
+    expect(Math.abs(s.widthM - tb.W) / tb.W).toBeLessThan(0.06);
+  });
+  it('measures the aspect when the camera is off to the side', () => {
+    const tb = makeTable(tableSpec('custom:100x60')!); // not 2:1
+    const est = read(tb, 0.9);
+    expect(est.aspectMeasured).toBe(true);
+    expect(Math.abs(est.lengthM / est.widthM - 100 / 60)).toBeLessThan(0.12);
+    expect(suggestTable(est).key).toBeNull();
+  });
+  it('custom table keys', () => {
+    const s = tableSpec('custom:81x40.5')!;
+    expect(s.length).toBeCloseTo(81 * 0.0254, 9);
+    expect(s.width).toBeCloseTo(40.5 * 0.0254, 9);
+    expect(makeTable(s).L).toBeCloseTo(s.length, 9);
+    expect(customTableKey(81.2 * 0.0254, 40.6 * 0.0254)).toBe('custom:81x40.5');
+    expect(tableSpec('custom:abc')).toBeUndefined();
+    expect(tableSpec('9ft')).toBe(TABLE_SPECS['9ft']);
   });
 });
