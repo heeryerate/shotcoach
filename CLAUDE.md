@@ -17,7 +17,7 @@ Target: web first, then iOS via Capacitor. See README.md for features/roadmap.
   `geometry/*.json`. Balls and pockets never scale between tables.
 - `src/render.ts` `View` maps world↔screen and auto-rotates to portrait on tall screens.
 - Layout: `fitStage` (controller) sizes the table and the stroke panel together.
-  - The panel is a fixed design scaled by `--k`: 124 × 600 beside a flat table, 92 × 520 beside an upright one on a
+  - The panel is a fixed design scaled by `--k`: 99 × 600 beside a flat table, 74 × 520 beside an upright one on a
     phone. Its height always equals the table's.
   - Panel sizes in CSS are `calc(N px * var(--k, 1))`.
   - On a fine pointer, `fitPage` picks the page mode and scale:
