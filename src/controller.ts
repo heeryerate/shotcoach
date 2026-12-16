@@ -309,9 +309,10 @@ function previewFoul(): string | null {
   if (!g0 || !st.prediction) return null;
   const g = called(g0);
   const v = judgeShot(g, st.prediction, judgeOpts());
-  if (v.illegalBreak) return v.reason.replace(/ Rerack.*$/, '');
-  if (v.outcome === 'loss') return `Loses: ${v.reason}`;
-  return v.fouls[0] ? `Foul: ${v.fouls[0].text}` : null;
+  // a few words; the full rule text is in the notice after the shot
+  if (v.illegalBreak) return v.brief ?? 'Illegal break';
+  if (v.outcome === 'loss') return `Loses · ${v.brief ?? v.reason}`;
+  return v.fouls[0] ? `Foul · ${v.fouls[0].short}` : null;
 }
 
 /** A new game for the current layout (or none when rules are off). */

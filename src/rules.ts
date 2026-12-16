@@ -26,6 +26,8 @@ export interface GameState {
 export interface Foul {
   code: 'scratch' | 'cueOff' | 'noContact' | 'wrongFirst' | 'noRail' | 'jump';
   text: string;
+  /** a few words for the aim-preview badge */
+  short: string;
   rule: string;
 }
 
@@ -36,6 +38,8 @@ export interface Verdict {
   outcome: 'continue' | 'turnOver' | 'win' | 'loss';
   /** why the game ended / what happened, for the notice */
   reason: string;
+  /** the same in a few words, for the aim-preview badge */
+  brief?: string;
   /** object balls to put back on the foot spot (fouled 9, balls off the table) */
   spot: number[];
   ballInHand: boolean;
@@ -161,23 +165,35 @@ export function judgeShot(game: GameState, res: SimResult, opts: JudgeOpts): Ver
     const railBalls = new Set(ev.filter((e) => e.type === 'cushion' && e.ball !== 0).map((e) => (e as { ball: number }).ball));
     const cueRailFirst = ev.some((e) => e.type === 'cushion' && e.ball === 0 && e.t < tFirst);
     const reasons: string[] = [];
-    if (firstId == null) reasons.push('the cue ball missed the rack');
-    else if (firstId !== headBall && !second.includes(firstId)) reasons.push(eight ? 'the head ball or second ball must be hit first' : 'the head ball must be hit first');
-    if (cueRailFirst) reasons.push('the cue ball hit a rail before the rack');
-    if (objPotted.length === 0 && [...railBalls].filter((id) => rackIds.includes(id)).length < 4)
+    const briefs: string[] = [];
+    if (firstId == null) {
+      reasons.push('the cue ball missed the rack');
+      briefs.push('misses the rack');
+    } else if (firstId !== headBall && !second.includes(firstId)) {
+      reasons.push(eight ? 'the head ball or second ball must be hit first' : 'the head ball must be hit first');
+      briefs.push('head ball not hit first');
+    }
+    if (cueRailFirst) {
+      reasons.push('the cue ball hit a rail before the rack');
+      briefs.push('rail before the rack');
+    }
+    if (objPotted.length === 0 && [...railBalls].filter((id) => rackIds.includes(id)).length < 4) {
       reasons.push(`only ${railBalls.size} object ball${railBalls.size === 1 ? '' : 's'} reached a rail (need 4, or a ball pocketed)`);
+      briefs.push(`${railBalls.size} of 4 balls to a rail`);
+    }
     if (reasons.length) {
       return {
         fouls: [],
         illegalBreak: true,
         outcome: 'turnOver',
         reason: `Illegal break: ${reasons.join('; ')}. Rerack${cueGone ? ' (scratch: the other player breaks)' : ''}.`,
+        brief: `Illegal break · ${briefs[0]}`,
         spot: [],
         ballInHand: false,
         next: { ...game },
       };
     }
-    if (cueGone) fouls.push({ code: 'scratch', text: 'Scratch on the break', rule: rule('4a') });
+    if (cueGone) fouls.push({ code: 'scratch', text: 'Scratch on the break', short: 'scratch', rule: rule('4a') });
     if (eight) {
       if (potIds.includes(8) || objOff.includes(8)) {
         const lose = cueGone || objOff.includes(8);
@@ -206,8 +222,13 @@ export function judgeShot(game: GameState, res: SimResult, opts: JudgeOpts): Ver
   // --- a normal shot ---
   const legal = legalFirst(game, start);
   const onEight = eight && legal.ids.length === 1 && legal.ids[0] === 8;
-  if (cueGone) fouls.push(potIds.includes(0) ? { code: 'scratch', text: 'Scratch: the cue ball was pocketed', rule: rule('9a') } : { code: 'cueOff', text: 'The cue ball left the table', rule: rule('9a') });
-  if (firstId == null) fouls.push({ code: 'noContact', text: 'The cue ball did not touch any ball', rule: rule('9h') });
+  if (cueGone)
+    fouls.push(
+      potIds.includes(0)
+        ? { code: 'scratch', text: 'Scratch: the cue ball was pocketed', short: 'scratch', rule: rule('9a') }
+        : { code: 'cueOff', text: 'The cue ball left the table', short: 'cue ball off the table', rule: rule('9a') },
+    );
+  if (firstId == null) fouls.push({ code: 'noContact', text: 'The cue ball did not touch any ball', short: 'no contact', rule: rule('9h') });
   else if (legal.ids.length && !legal.ids.includes(firstId))
     fouls.push({
       code: 'wrongFirst',
@@ -215,31 +236,32 @@ export function judgeShot(game: GameState, res: SimResult, opts: JudgeOpts): Ver
         const hitName = firstId === BLOCKER_ID ? 'the B ball' : `the ${firstId}`;
         return eight ? `Hit ${hitName} first: you must hit ${legal.label} first` : `Hit ${hitName} first: the ${legal.ids[0]} is the lowest ball`;
       })(),
+      short: `hits ${firstId === BLOCKER_ID ? 'B' : firstId} first`,
       rule: rule('9b'),
     });
   else {
     const railAfter = ev.some((e) => (e.type === 'cushion' || e.type === 'pocket') && e.t > tFirst);
-    if (!railAfter) fouls.push({ code: 'noRail', text: 'No ball reached a rail after contact', rule: rule('9c') });
+    if (!railAfter) fouls.push({ code: 'noRail', text: 'No ball reached a rail after contact', short: 'no rail', rule: rule('9c') });
   }
   if (opts.jumpFoul) {
     const over = jumpedOver(res, R);
-    if (over != null) fouls.push({ code: 'jump', text: `The cue ball jumped over the ${over === BLOCKER_ID ? 'B' : over}`, rule: rule('9e') });
+    if (over != null) fouls.push({ code: 'jump', text: `The cue ball jumped over the ${over === BLOCKER_ID ? 'B' : over}`, short: `jumps the ${over === BLOCKER_ID ? 'B' : over}`, rule: rule('9e') });
   }
 
   if (eight) {
     const eightDown = potIds.includes(8);
-    if (objOff.includes(8)) return done('loss', 'The 8 left the table.');
+    if (objOff.includes(8)) return done('loss', 'The 8 left the table.', '8 off the table');
     if (eightDown) {
       const ev8 = pocketed.find((e) => e.ball === 8)!;
-      if (!onEight) return done('loss', game.groups[game.turn] ? 'The 8 went down before your group was cleared.' : 'The 8 went down on an open table.');
-      if (fouls.length) return done('loss', `The 8 went down on a foul (${fouls[0].text.toLowerCase()}).`);
-      if (!game.marked) return done('loss', 'The 8 went down without a marked pocket.');
-      if (ev8.pocket !== game.marked) return done('loss', `The 8 went in the ${pocketName(ev8.pocket)}, not the marked ${pocketName(game.marked)}.`);
+      if (!onEight) return done('loss', game.groups[game.turn] ? 'The 8 went down before your group was cleared.' : 'The 8 went down on an open table.', '8 down early');
+      if (fouls.length) return done('loss', `The 8 went down on a foul (${fouls[0].text.toLowerCase()}).`, `8 down on a foul (${fouls[0].short})`);
+      if (!game.marked) return done('loss', 'The 8 went down without a marked pocket.', '8 down, no pocket called');
+      if (ev8.pocket !== game.marked) return done('loss', `The 8 went in the ${pocketName(ev8.pocket)}, not the marked ${pocketName(game.marked)}.`, '8 in the wrong pocket');
       return done('win', 'The 8 in the marked pocket: game won.');
     }
     if (onEight && fouls.some((f) => f.code === 'scratch' || f.code === 'cueOff')) {
       // scratching while on the 8 loses (8.10e); missing the 8 without a scratch is only a foul
-      return done('loss', 'Scratch while shooting the 8.');
+      return done('loss', 'Scratch while shooting the 8.', 'scratch on the 8');
     }
     if (fouls.length) return foulOut(objOff);
     const g = game.groups[game.turn];
@@ -298,9 +320,9 @@ export function judgeShot(game: GameState, res: SimResult, opts: JudgeOpts): Ver
       next: pass(next),
     };
   }
-  function done(outcome: 'win' | 'loss', reason: string): Verdict {
+  function done(outcome: 'win' | 'loss', reason: string, brief?: string): Verdict {
     const winner = outcome === 'win' ? game.turn : opp(game.turn);
-    return { fouls, illegalBreak: false, outcome, reason, spot: [], ballInHand: false, next: { ...next, over: { winner, reason } } };
+    return { fouls, illegalBreak: false, outcome, reason, brief, spot: [], ballInHand: false, next: { ...next, over: { winner, reason } } };
   }
 }
 

@@ -28,6 +28,8 @@ describe('9-ball rules', () => {
   it('hitting a higher ball first is a foul (9.9b)', () => {
     const v = judgeShot(nine(), fake([0, 1, 3], [hit(0, 3), rail(3)]), opts);
     expect(v.fouls.map((f) => f.code)).toEqual(['wrongFirst']);
+    expect(v.fouls[0].short).toBe('hits 3 first'); // the badge's few words; the notice keeps the full text
+    expect(v.fouls[0].text).toContain('the 1 is the lowest ball');
     expect(v.ballInHand).toBe(true);
   });
 
@@ -120,7 +122,9 @@ describe('breaks (real simulation)', () => {
   };
 
   it('a soft break is illegal; a full break is legal', () => {
-    expect(brk(nineBallRack(T, R, 3), 0.8, '9').illegalBreak).toBe(true);
+    const soft = brk(nineBallRack(T, R, 3), 0.8, '9');
+    expect(soft.illegalBreak).toBe(true);
+    expect(soft.brief).toMatch(/^Illegal break · \d of 4 balls to a rail$/);
     expect(brk(nineBallRack(T, R, 3), 8, '9').illegalBreak).toBe(false);
     expect(brk(eightBallRack(T, R, 3), 8, '8').illegalBreak).toBe(false);
   });
