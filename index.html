@@ -24,28 +24,32 @@
         <button id="undoBtn" title="Undo shot (Ctrl+Z)"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></i><span>Undo</span></button>
         <button id="redoBtn" title="Redo shot (Ctrl+Shift+Z)"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg></i><span>Redo</span></button>
       </div>
-      <button id="nextBtn" class="ghost" title="Next layout from the generator (N)"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l9 7-9 7z"/><path d="M18 5v14"/></svg></i><span>Next</span></button>
-      <button id="replayBtn" class="ghost" title="Replay the latest shot: what Export saves and shares (P)" disabled><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v5h5"/><path d="M10.5 9v6l4.5-3z" class="solid"/></svg></i><span>Replay</span></button>
-      <button id="shootBtn" class="primary shoot" title="Shoot (Space)"><i><svg viewBox="0 0 24 24" aria-hidden="true" class="solid"><path d="M7 4.5v15l13-7.5z"/></svg></i><span>Shoot</span></button>
-      <div class="dd">
-        <button id="importBtn" title="Import a layout: picture, screenshot, ShotCoach file or link"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7 10l5 5 5-5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg></i><span>Import</span></button>
-        <div id="importMenu" class="dd-menu export-menu import-menu" hidden>
-          <div class="x-what">Load a layout</div>
-          <button class="i-row" data-i="picture"><b>Picture or screenshot</b><small>Any photo of a table: finds the table and balls for you to check</small></button>
-          <button class="i-row" data-i="file"><b>ShotCoach file</b><small>PNG, GIF or scenario (.json) made here: the exact layout and shot</small></button>
-          <div class="i-link"><input id="importLink" type="url" placeholder="Paste a ShotCoach link" autocomplete="off" /><button data-i="link">Load</button></div>
-          <div class="x-note">Or paste (⌘V / Ctrl+V) or drop a picture or file anywhere.</div>
-        </div>
+      <div class="seg play">
+        <button id="nextBtn" class="ghost" title="Next layout from the generator (N)"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l9 7-9 7z"/><path d="M18 5v14"/></svg></i><span>Next</span></button>
+        <button id="replayBtn" class="ghost" title="Replay the latest shot: what Export saves and shares (P)" disabled><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v5h5"/><path d="M10.5 9v6l4.5-3z" class="solid"/></svg></i><span>Replay</span></button>
       </div>
-      <div class="dd">
-        <button id="exportBtn" title="Export / share"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg></i><span>Export</span></button>
-        <div id="exportMenu" class="dd-menu export-menu" hidden>
-          <div id="exportWhat" class="x-what">Latest shot</div>
-          <div class="x-row"><span>Image</span><button data-x="share-png" class="x-share">Share</button><button data-x="png">Save</button></div>
-          <div class="x-row"><span>GIF</span><button data-x="share-gif" class="x-share">Share</button><button data-x="gif">Save</button></div>
-          <div class="x-row"><span>Scenario</span><button data-x="share-json" class="x-share">Share</button><button data-x="json">Save</button></div>
-          <div class="x-row x-misc"><button data-x="link">Copy link</button></div>
-          <div class="x-note">PNG and GIF carry the scenario: Import restores the exact layout.</div>
+      <button id="shootBtn" class="primary shoot" title="Shoot (Space)"><i><svg viewBox="0 0 24 24" aria-hidden="true" class="solid"><path d="M7 4.5v15l13-7.5z"/></svg></i><span>Shoot</span></button>
+      <div class="seg io">
+        <div class="dd">
+          <button id="importBtn" title="Import a layout: picture, screenshot, ShotCoach file or link"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7 10l5 5 5-5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg></i><span>Import</span></button>
+          <div id="importMenu" class="dd-menu export-menu import-menu" hidden>
+            <div class="x-what">Load a layout</div>
+            <button class="i-row" data-i="picture"><b>Picture or screenshot</b><small>Any photo of a table: finds the table and balls for you to check</small></button>
+            <button class="i-row" data-i="file"><b>ShotCoach file</b><small>PNG, GIF or scenario (.json) made here: the exact layout and shot</small></button>
+            <div class="i-link"><input id="importLink" type="url" placeholder="Paste a ShotCoach link" autocomplete="off" /><button data-i="link">Load</button></div>
+            <div class="x-note">Or paste (⌘V / Ctrl+V) or drop a picture or file anywhere.</div>
+          </div>
+        </div>
+        <div class="dd">
+          <button id="exportBtn" title="Export / share"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg></i><span>Export</span></button>
+          <div id="exportMenu" class="dd-menu export-menu" hidden>
+            <div id="exportWhat" class="x-what">Latest shot</div>
+            <div class="x-row"><span>Image</span><button data-x="share-png" class="x-share">Share</button><button data-x="png">Save</button></div>
+            <div class="x-row"><span>GIF</span><button data-x="share-gif" class="x-share">Share</button><button data-x="gif">Save</button></div>
+            <div class="x-row"><span>Scenario</span><button data-x="share-json" class="x-share">Share</button><button data-x="json">Save</button></div>
+            <div class="x-row x-misc"><button data-x="link">Copy link</button></div>
+            <div class="x-note">PNG and GIF carry the scenario: Import restores the exact layout.</div>
+          </div>
         </div>
       </div>
       <button id="menuBtn" class="ghost" title="Menu"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></i></button>

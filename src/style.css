@@ -97,21 +97,26 @@ button i + span {
 }
 .seg {
   display: inline-flex;
+  align-items: stretch;
   border: 1px solid var(--line);
   border-radius: 6px;
   overflow: hidden;
   flex: none;
 }
-.seg button {
+.seg > button,
+.seg > .dd > button {
   border: 0;
   border-radius: 0;
 }
-.seg button.on {
+.seg > button.on,
+.seg > .dd > button.on {
   background: #30363d;
   color: var(--gold);
 }
-.seg button + button,
-.seg button + select,
+.seg > button + button,
+.seg > .dd > button + button,
+.seg > button + select,
+.seg > .dd > button + select,
 .seg select + button {
   border-left: 1px solid var(--line);
 }
@@ -125,7 +130,8 @@ button i + span {
   cursor: pointer;
   max-width: 82px;
 }
-.seg button.dim {
+.seg > button.dim,
+.seg > .dd > button.dim {
   opacity: 0.55;
 }
 .dd {
@@ -727,22 +733,27 @@ button i + span {
   gap: 2px;
   overflow: visible;
 }
-.seg button {
+.seg > button,
+.seg > .dd > button {
   border: 0;
   border-radius: 9px;
   background: transparent;
   color: #c4ccd6;
 }
-.seg button + button,
-.seg button + select,
+.seg > button + button,
+.seg > .dd > button + button,
+.seg > button + select,
+.seg > .dd > button + select,
 .seg select + button {
   border-left: 0;
 }
-.seg button:hover {
+.seg > button:hover,
+.seg > .dd > button:hover {
   background: rgba(255, 255, 255, 0.07);
   color: var(--text);
 }
-.seg button.on {
+.seg > button.on,
+.seg > .dd > button.on {
   background: linear-gradient(180deg, rgba(255, 201, 64, 0.22), rgba(255, 201, 64, 0.12));
   color: var(--accent);
   box-shadow:
@@ -1820,4 +1831,15 @@ button.shoot:not(:disabled):not(.blocked) {
   #exportBtn span {
     display: none;
   }
+}
+
+/* ---- v0.16b: Next/Replay and Import/Export as groups, like Reset/Undo/Redo ---- */
+.seg > .dd {
+  display: flex;
+}
+.seg > .dd > button {
+  height: 100%;
+}
+.seg > button.ghost {
+  background: transparent;
 }
