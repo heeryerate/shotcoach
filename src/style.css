@@ -1530,3 +1530,28 @@ button.shoot:not(:disabled):not(.blocked) {
   background: rgba(255, 201, 64, 0.14);
   color: var(--accent);
 }
+/* fixed header height: a foul badge or game chip appearing must never resize the table */
+.table-head {
+  height: 30px;
+  padding-top: 0;
+  padding-bottom: 0;
+  line-height: 1;
+}
+.table-head .foul-badge {
+  line-height: 16px;
+  padding: 0 9px;
+}
+@media (max-width: 640px) {
+  .table-head {
+    height: 24px;
+  }
+  .table-head .foul-badge {
+    line-height: 14px;
+    font-size: 11px;
+  }
+}
+@media (max-height: 520px) and (min-width: 600px) {
+  .table-head {
+    height: 24px;
+  }
+}
