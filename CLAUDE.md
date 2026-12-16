@@ -31,7 +31,14 @@ Target: web first, then iOS via Capacitor. See README.md for features/roadmap.
   link.
 - `src/imageImport/` is pure and tested:
   - `homography.ts`: 4-point DLT;
-  - `detect.ts`: pockets → corners (BL, BR, TR, TL), the focal length from the cloth homography so balls map on
+  - `detect.ts`: corners from two cues.
+    - The cloth outline: `clothRegion` (commonest colour in the middle, its largest region, its hull, which runs to
+      the cushion backs) → `quadFromHull` (side lines fitted away from the corner notches) → `cornersFromCloth`,
+      where side-pocket notches decide the long axis.
+    - The dark pocket holes (`findCorners`). Pocket candidates must sit at the cloth's edge: inside the outline by
+      < 6% of the diagonal, or outside it by < 2%. That rules out balls, shadows and caption text.
+    - Pockets win when their nose rectangle is ≥ 90% cloth (`clothFit`); otherwise the better fit ≥ 0.85 wins.
+    - Then: pockets → corners (BL, BR, TR, TL), the focal length from the cloth homography so balls map on
     the plane z = R, ball regions, and colour guesses (cue and 8 only). On a coloured cloth, shadows (the cloth's
     RGB direction, darker) stay cloth, and bright cloth-hued pixels (reflections) are left out of a ball's colour.
     Touching balls are split by distance-transform peaks (`splitCluster`), or by colour when one hides behind the

@@ -66,7 +66,7 @@ function camera(W: number, H: number, T = TBL, skew = 0) {
   return { project, f };
 }
 
-function render(balls: { id: number; x: number; y: number; rgb: V3 }[], T = TBL, skew = 0, opts: { cloth?: V3; shadows?: boolean } = {}) {
+function render(balls: { id: number; x: number; y: number; rgb: V3 }[], T = TBL, skew = 0, opts: { cloth?: V3; shadows?: boolean; cushions?: boolean; decoys?: boolean } = {}) {
   const W = 800;
   const H = 600;
   const cam = camera(W, H, T, skew);
@@ -85,9 +85,12 @@ function render(balls: { id: number; x: number; y: number; rgb: V3 }[], T = TBL,
     for (let x = 0; x < W; x++) {
       const [X, Y] = applyH(toWorld, [x, y]);
       let c: V3 = [70, 110, 60]; // floor / background
+      const cw = T.spec.cushionWidth;
+      const onCushion = X > -cw && X < T.L + cw && Y > -cw && Y < T.W + cw;
       if (X > -rim && X < T.L + rim && Y > -rim && Y < T.W + rim) {
         const cloth = opts.cloth ?? [165, 165, 168];
-        c = cloth;
+        // with cushions: the cloth runs to the cushion backs, then a dark rail
+        c = opts.cushions && !onCushion ? [55, 58, 66] : cloth;
         // contact shadow: the cloth colour, darker, under and just behind each ball
         if (opts.shadows && balls.some((b) => Math.hypot(X - b.x - 0.3 * R, Y - b.y) < 1.15 * R)) c = cloth.map((v) => v * 0.5) as V3;
       }
@@ -100,6 +103,16 @@ function render(balls: { id: number; x: number; y: number; rgb: V3 }[], T = TBL,
     for (let y = Math.floor(v - r - 1); y <= v + r + 1; y++)
       for (let x = Math.floor(u - r - 1); x <= u + r + 1; x++)
         if (Math.hypot(x - u, y - v) <= r) data.set([...b.rgb, 255], 4 * (y * W + x));
+  }
+  if (opts.decoys) {
+    const put = (x0: number, y0: number, w: number, h: number, rgb: V3) => {
+      for (let y = Math.max(0, Math.round(y0)); y < Math.min(H, y0 + h); y++)
+        for (let x = Math.max(0, Math.round(x0)); x < Math.min(W, x0 + w); x++) data.set([...rgb, 255], 4 * (y * W + x));
+    };
+    // subtitle-like text below the table: dark glyph outlines on a light band
+    const nearY = Math.max(...T.pockets.map((p) => cam.project([p.center.x, p.center.y, 0])[1]));
+    put(40, nearY + 22, W - 80, 30, [225, 225, 225]);
+    for (let k = 0; k < 14; k++) put(60 + k * 48, nearY + 27, 16, 20, [12, 12, 12]);
   }
   const pockets = CORNER_IDS.map((id) => {
     const p = T.pockets.find((q) => q.id === id)!;
@@ -257,5 +270,30 @@ describe('touching balls', () => {
     expect(d.balls.length).toBe(2);
     const est = estimateSize(d.balls, d.corners, T, R, img.width, img.height)!;
     expect(suggestTable(est).key).toBe('9ft');
+  });
+});
+
+describe('finding the table from its cloth', () => {
+  it('green cloth over the cushions, dark rails, dark text below the table: corners on the pockets, every ball found', () => {
+    const truth = [
+      { id: 0, x: 0.7, y: 0.5, rgb: [235, 235, 230] as V3 },
+      { id: 8, x: 1.9, y: 1.0, rgb: [15, 15, 18] as V3 },
+      { id: 3, x: 1.4, y: 0.3, rgb: [200, 30, 30] as V3 },
+      { id: 2, x: 0.4, y: 1.0, rgb: [30, 60, 200] as V3 },
+    ];
+    const { img, pockets } = render(truth, T, 0, { cloth: [40, 170, 50], shadows: true, cushions: true, decoys: true });
+    // a light caption box over the near-left corner pocket: no dark hole there, the cloth outline has to do
+    const [hx, hy] = pockets[3];
+    for (let y = Math.round(hy - 14); y < hy + 14; y++)
+      for (let x = Math.round(hx - 30); x < hx + 14; x++) img.data.set([230, 230, 230, 255], 4 * (y * img.width + x));
+    const d = detect(img, T, R);
+    expect(d.found).toBe(true);
+    d.corners.forEach((p, i) => expect(Math.hypot(p[0] - pockets[i][0], p[1] - pockets[i][1])).toBeLessThan(6));
+    const map = tableMapping(d.corners, T, R, img.width, img.height)!;
+    expect(d.balls.length).toBe(truth.length);
+    for (const t of truth) {
+      const best = Math.min(...d.balls.map((b) => map.toTable([b.x, b.y])).map((w) => Math.hypot(w[0] - t.x, w[1] - t.y)));
+      expect(best).toBeLessThan(0.02);
+    }
   });
 });

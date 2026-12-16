@@ -38,9 +38,10 @@ export interface ImgBall {
   id: number | null;
   /** likely numbers by colour, best first */
   guesses: number[];
-  /** fractions of white and of (non-cloth) colour on the ball */
+  /** fractions of white, of (non-cloth) colour, and of dark on the ball */
   white?: number;
   colour?: number;
+  dark?: number;
 }
 
 export interface Detection {
@@ -205,8 +206,8 @@ function isConvex(q: Pt[]): boolean {
   return true;
 }
 
-/** Dark, pocket-sized regions that do not touch the picture edge. */
-function pocketCandidates(img: RGBAImage): Pt[] {
+/** Dark, pocket-sized regions that do not touch the picture edge (and pass `keep`, e.g. near the cloth's edge). */
+function pocketCandidates(img: RGBAImage, keep: (p: Pt) => boolean = () => true): Pt[] {
   const { width: W, height: H, data } = img;
   const mask = new Uint8Array(W * H);
   for (let i = 0; i < W * H; i++) if (lumAt(data, i) < 45) mask[i] = 1;
@@ -217,7 +218,7 @@ function pocketCandidates(img: RGBAImage): Pt[] {
     .filter((c) => {
       const w = c.x1 - c.x0 + 1;
       const h = c.y1 - c.y0 + 1;
-      return w / h < 6 && h / w < 3 && c.n / (w * h) > 0.3;
+      return w / h < 6 && h / w < 3 && c.n / (w * h) > 0.3 && keep([c.cx, c.cy]);
     })
     .sort((a, b) => b.n - a.n)
     .slice(0, 16)
@@ -406,7 +407,8 @@ export function findBalls(img: RGBAImage, map: TableMapping, table: Table, R: nu
   }
   // one of each number: the most confident claim keeps it
   for (const id of [0, 8]) {
-    const claims = out.filter((b) => b.id === id).sort((a, b) => b.r - a.r);
+    // the cue: the whitest claim; the 8: the darkest
+    const claims = out.filter((b) => b.id === id).sort((a, b) => (id === 0 ? (b.white ?? 0) - (a.white ?? 0) : (b.dark ?? 0) - (a.dark ?? 0)));
     claims.slice(1).forEach((b) => (b.id = null));
   }
   return out;
@@ -466,7 +468,8 @@ function splitByColour(c: Comp, data: RGBAImage['data'], W: number): { c: Comp; 
 
 /**
  * Split a region of touching balls. A chamfer distance transform puts a peak
- * near each ball's centre; peaks at least 1.5 r apart become the balls, and
+ * near each ball's centre; peaks at least 1.2 r apart become the balls (only
+ * regions too big for one ball get here, so overlapping pairs are split), and
  * every pixel goes to its nearest peak (so each ball is classified on its own
  * colours). Fewer than two peaks: the region is returned whole.
  */
@@ -502,7 +505,7 @@ function splitCluster(c: Comp, r: number, W: number): { c: Comp; peak: Pt | null
   const picked: Pt[] = [];
   for (const q of cands) {
     if (picked.length >= maxK) break;
-    if (picked.every((p) => Math.hypot(p[0] - q.x, p[1] - q.y) >= 1.5 * r)) picked.push([q.x, q.y]);
+    if (picked.every((p) => Math.hypot(p[0] - q.x, p[1] - q.y) >= 1.2 * r)) picked.push([q.x, q.y]);
   }
   if (picked.length < 2) return [{ c, peak: null }];
   const parts: Comp[] = picked.map(() => ({ n: 0, cx: 0, cy: 0, x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity, pixels: [] }));
@@ -587,12 +590,13 @@ function erode(m: Uint8Array, W: number, H: number): Uint8Array {
   return o;
 }
 
-type Classified = { id: number | null; guesses: number[]; white: number; colour: number };
+type Classified = { id: number | null; guesses: number[]; white: number; colour: number; dark: number };
 function classify(data: RGBAImage['data'], c: Comp, clothHue: number | null = null, clothLum = 0): Classified {
   let white = 0;
   let dark = 0;
   let coloured = 0;
   let clothHued = 0; // coloured, but the cloth's hue (a dark reflection on the 8, or a stripe of that hue)
+  let veryDark = 0;
   let hx = 0;
   let hy = 0;
   let n = 0;
@@ -606,6 +610,7 @@ function classify(data: RGBAImage['data'], c: Comp, clothHue: number | null = nu
       if (dh < 30) continue;
     }
     n++;
+    if (l < 35) veryDark++;
     if (l > 175 && ch < 40) white++;
     else if (l < 45) dark++;
     else if (ch > 45) {
@@ -616,23 +621,342 @@ function classify(data: RGBAImage['data'], c: Comp, clothHue: number | null = nu
       hy += Math.sin(h);
     }
   }
-  if (!n) return { id: null, guesses: colourGuesses(null, false, false), white: 0, colour: 0 };
+  if (!n) return { id: null, guesses: colourGuesses(null, false, false), white: 0, colour: 0, dark: 0 };
   const fw = white / n;
   const fd = dark / n;
   const fc = coloured / n;
   const hue = coloured ? ((Math.atan2(hy, hx) * 180) / Math.PI + 360) % 360 : null;
   const striped = fw > 0.25 && fc > 0.15;
-  const f = { white: fw, colour: fc };
+  const f = { white: fw, colour: fc, dark: fd };
   if (fc < 0.08 && fd < 0.25 && fw > 0.2) return { id: 0, guesses: [0, ...colourGuesses(null, false, false)], ...f };
   // the 8: mostly black; on a coloured cloth its dark side reflects the cloth, so cloth-hued colour does not count
-  if ((fd > 0.45 && fc < 0.12) || (fd > 0.5 && (coloured - clothHued) / n < 0.12)) return { id: 8, guesses: colourGuesses(null, false, true), ...f };
+  // (a dark ball of the cloth's own colour has no near-black pixels; the 8 has plenty)
+  if ((fd > 0.45 && fc < 0.12) || (fd > 0.5 && veryDark / n > 0.25 && (coloured - clothHued) / n < 0.12)) return { id: 8, guesses: colourGuesses(null, false, true), ...f };
   return { id: null, guesses: colourGuesses(hue, striped, fd > 0.3), ...f };
 }
 
-/** Full detection: corners from the pockets (or a default quad), then the balls. */
+// ---------------- the cloth outline ----------------
+/**
+ * The table's cloth: the commonest colour in the middle of the picture, the
+ * largest region of it (cushion tops are the same cloth, so it runs to the
+ * cushion backs), and that region's convex hull.
+ */
+export interface ClothRegion {
+  colour: [number, number, number];
+  /** 1 = cloth-coloured pixel (before closing) */
+  mask: Uint8Array;
+  hull: Pt[];
+  area: number;
+}
+
+export function clothRegion(img: RGBAImage): ClothRegion | null {
+  const { width: W, height: H, data } = img;
+  // commonest colour (16-level bins) over the middle half
+  const bins = new Map<number, { n: number; r: number; g: number; b: number }>();
+  for (let y = Math.floor(H / 4); y < (3 * H) / 4; y += 2)
+    for (let x = Math.floor(W / 4); x < (3 * W) / 4; x += 2) {
+      const i = 4 * (y * W + x);
+      const k = ((data[i] >> 4) << 8) | ((data[i + 1] >> 4) << 4) | (data[i + 2] >> 4);
+      const e = bins.get(k) ?? { n: 0, r: 0, g: 0, b: 0 };
+      e.n++;
+      e.r += data[i];
+      e.g += data[i + 1];
+      e.b += data[i + 2];
+      bins.set(k, e);
+    }
+  let top: { n: number; r: number; g: number; b: number } | null = null;
+  for (const e of bins.values()) if (!top || e.n > top.n) top = e;
+  if (!top) return null;
+  const colour: [number, number, number] = [top.r / top.n, top.g / top.n, top.b / top.n];
+  const cn = Math.hypot(...colour) || 1;
+  const cl = 0.299 * colour[0] + 0.587 * colour[1] + 0.114 * colour[2];
+  const tinted = Math.max(...colour) - Math.min(...colour) > 40;
+  const mask = new Uint8Array(W * H);
+  for (let i = 0; i < W * H; i++) {
+    const r = data[4 * i];
+    const g = data[4 * i + 1];
+    const b = data[4 * i + 2];
+    if (tinted) {
+      const cos = (r * colour[0] + g * colour[1] + b * colour[2]) / ((Math.hypot(r, g, b) || 1) * cn);
+      const ratio = lumAt(data, i) / (cl || 1);
+      if (cos > 0.97 && ratio > 0.55 && ratio < 1.5) mask[i] = 1;
+    } else if (Math.hypot(r - colour[0], g - colour[1], b - colour[2]) < 40) mask[i] = 1;
+  }
+  const closed = erode(dilate(mask, W, H), W, H);
+  const comps = components(closed, W, H, true);
+  if (!comps.length) return null;
+  const big = comps.reduce((a, b) => (b.n > a.n ? b : a));
+  // row extremes are enough for the hull
+  const ext = new Map<number, [number, number]>();
+  for (const p of big.pixels) {
+    const x = p % W;
+    const y = (p - x) / W;
+    const e = ext.get(y);
+    if (!e) ext.set(y, [x, x]);
+    else {
+      if (x < e[0]) e[0] = x;
+      if (x > e[1]) e[1] = x;
+    }
+  }
+  const pts: Pt[] = [];
+  for (const [y, [a, b]] of ext) pts.push([a, y], [b, y]);
+  const hull = convexHull(pts);
+  return { colour, mask, hull, area: Math.abs(shoelace(hull)) };
+}
+
+/** Monotone-chain convex hull, counter-clockwise in y-down pixels. */
+export function convexHull(pts: Pt[]): Pt[] {
+  const p = [...pts].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  if (p.length < 3) return p;
+  const cross = (o: Pt, a: Pt, b: Pt) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lo: Pt[] = [];
+  for (const q of p) {
+    while (lo.length >= 2 && cross(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop();
+    lo.push(q);
+  }
+  const hi: Pt[] = [];
+  for (let i = p.length - 1; i >= 0; i--) {
+    const q = p[i];
+    while (hi.length >= 2 && cross(hi[hi.length - 2], hi[hi.length - 1], q) <= 0) hi.pop();
+    hi.push(q);
+  }
+  return [...lo.slice(0, -1), ...hi.slice(0, -1)];
+}
+
+/** Douglas-Peucker on a closed polygon. */
+function simplify(poly: Pt[], tol: number): Pt[] {
+  const dp = (a: number, b: number, out: Set<number>) => {
+    let best = -1;
+    let bd = tol;
+    const [ax, ay] = poly[a % poly.length];
+    const [bx, by] = poly[b % poly.length];
+    const len = Math.hypot(bx - ax, by - ay) || 1;
+    for (let i = a + 1; i < b; i++) {
+      const [px, py] = poly[i % poly.length];
+      const d = Math.abs((bx - ax) * (ay - py) - (ax - px) * (by - ay)) / len;
+      if (d > bd) [bd, best] = [d, i];
+    }
+    if (best < 0) return;
+    out.add(best % poly.length);
+    dp(a, best, out);
+    dp(best, b, out);
+  };
+  // split at the two farthest-apart vertices
+  let i0 = 0;
+  let i1 = 0;
+  let far = -1;
+  for (let i = 0; i < poly.length; i++)
+    for (let j = i + 1; j < poly.length; j++) {
+      const d = Math.hypot(poly[i][0] - poly[j][0], poly[i][1] - poly[j][1]);
+      if (d > far) [far, i0, i1] = [d, i, j];
+    }
+  const keep = new Set([i0, i1]);
+  dp(i0, i1, keep);
+  dp(i1, i0 + poly.length, keep);
+  return [...keep].sort((a, b) => a - b).map((i) => poly[i]);
+}
+
+/**
+ * The four sides of a table outline: the largest quad on the (simplified)
+ * hull gives the rough corners; each side is then a line fitted through the
+ * hull's boundary over the middle 70% of the side (pockets cut the corners),
+ * and the corners are where neighbouring lines cross.
+ */
+export function quadFromHull(hull: Pt[]): Pt[] | null {
+  if (hull.length < 4) return null;
+  let diag = 0;
+  for (const a of hull) for (const b of hull) diag = Math.max(diag, Math.hypot(a[0] - b[0], a[1] - b[1]));
+  const v = simplify(hull, diag * 0.01);
+  if (v.length < 4) return null;
+  let best: number[] | null = null;
+  let bestA = 0;
+  const n = v.length;
+  for (let a = 0; a < n; a++)
+    for (let b = a + 1; b < n; b++)
+      for (let c = b + 1; c < n; c++)
+        for (let d = c + 1; d < n; d++) {
+          const A = Math.abs(shoelace([v[a], v[b], v[c], v[d]]));
+          if (A > bestA) [bestA, best] = [A, [a, b, c, d]];
+        }
+  if (!best) return null;
+  // dense points along the simplified outline between neighbouring corners
+  const lines: { p: Pt; d: Pt }[] = [];
+  for (let k = 0; k < 4; k++) {
+    const from = best[k];
+    const to = best[(k + 1) % 4] + (k === 3 ? n : 0);
+    const path: Pt[] = [];
+    for (let i = from; i < to; i++) {
+      const a = v[i % n];
+      const b = v[(i + 1) % n];
+      const steps = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 2));
+      for (let s = 0; s < steps; s++) path.push([a[0] + ((b[0] - a[0]) * s) / steps, a[1] + ((b[1] - a[1]) * s) / steps]);
+    }
+    const mid = path.slice(Math.floor(path.length * 0.15), Math.ceil(path.length * 0.85));
+    if (mid.length < 2) return null;
+    // total least squares line
+    const mx = mid.reduce((s, p) => s + p[0], 0) / mid.length;
+    const my = mid.reduce((s, p) => s + p[1], 0) / mid.length;
+    let sxx = 0;
+    let sxy = 0;
+    let syy = 0;
+    for (const [x, y] of mid) {
+      sxx += (x - mx) ** 2;
+      sxy += (x - mx) * (y - my);
+      syy += (y - my) ** 2;
+    }
+    const th = 0.5 * Math.atan2(2 * sxy, sxx - syy);
+    lines.push({ p: [mx, my], d: [Math.cos(th), Math.sin(th)] });
+  }
+  const meet = (l1: { p: Pt; d: Pt }, l2: { p: Pt; d: Pt }): Pt | null => {
+    const den = l1.d[0] * l2.d[1] - l1.d[1] * l2.d[0];
+    if (Math.abs(den) < 1e-9) return null;
+    const t = ((l2.p[0] - l1.p[0]) * l2.d[1] - (l2.p[1] - l1.p[1]) * l2.d[0]) / den;
+    return [l1.p[0] + l1.d[0] * t, l1.p[1] + l1.d[1] * t];
+  };
+  const q: Pt[] = [];
+  for (let k = 0; k < 4; k++) {
+    const c = meet(lines[(k + 3) % 4], lines[k]);
+    if (!c) return null;
+    q.push(c);
+  }
+  return q;
+}
+
+/** Point in a convex or simple polygon (even-odd rule). */
+function insidePoly(p: Pt, poly: Pt[]): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i];
+    const [xj, yj] = poly[j];
+    if (yi > p[1] !== yj > p[1] && p[0] < ((xj - xi) * (p[1] - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+/** Distance from a point to a closed polygon's boundary. */
+function distToPoly(p: Pt, poly: Pt[]): number {
+  let best = Infinity;
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i];
+    const b = poly[(i + 1) % poly.length];
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1)));
+    best = Math.min(best, Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy));
+  }
+  return best;
+}
+
+/** Order four points as the table's corners BL, BR, TR, TL for one long-side choice (`shift` 0 or 1). */
+function orderQuad(q: Pt[], shift: number): Pt[] {
+  const mx = q.reduce((s, p) => s + p[0], 0) / 4;
+  const my = q.reduce((s, p) => s + p[1], 0) / 4;
+  let o = [...q].sort((p, r) => Math.atan2(p[1] - my, p[0] - mx) - Math.atan2(r[1] - my, r[0] - mx));
+  if (shoelace(o) > 0) o = [o[0], o[3], o[2], o[1]];
+  o = [0, 1, 2, 3].map((i) => o[(i + shift) % 4]);
+  // head end nearer the camera
+  if (o[0][1] + o[3][1] < o[1][1] + o[2][1]) o = [o[2], o[3], o[0], o[1]];
+  return o;
+}
+
+/**
+ * Corner pocket centres from the cloth outline. The outline is the cushion-back
+ * rectangle; which pair of sides is long comes from the side pockets: a notch in
+ * the cloth (or a dark hole) halfway along a long rail.
+ */
+function cornersFromCloth(region: ClothRegion, img: RGBAImage, table: Table, cands: Pt[]): Pt[] | null {
+  const quad = quadFromHull(region.hull);
+  if (!quad) return null;
+  const cw = table.spec.cushionWidth;
+  const back: Pt[] = [
+    [-cw, -cw],
+    [table.L + cw, -cw],
+    [table.L + cw, table.W + cw],
+    [-cw, table.W + cw],
+  ];
+  const W = img.width;
+  let best: { score: number; H: number[]; q: Pt[] } | null = null;
+  for (const shift of [0, 1]) {
+    const q = orderQuad(quad, shift);
+    const H = solveHomography(back, q);
+    if (!H) continue;
+    let score = 0;
+    for (const id of ['BS', 'TS']) {
+      const c = pocketCenter(table, id);
+      // halfway along the rail, on the cushion top: a side pocket breaks the cloth there
+      const spot = applyH(H, [c[0], c[1] < table.W / 2 ? -cw / 2 : table.W + cw / 2]);
+      const edge = applyH(H, [c[0] + 0.05, c[1] < table.W / 2 ? -cw / 2 : table.W + cw / 2]);
+      const rad = Math.max(2, Math.hypot(edge[0] - spot[0], edge[1] - spot[1]));
+      let tot = 0;
+      let off = 0;
+      for (let y = Math.floor(spot[1] - rad); y <= spot[1] + rad; y++)
+        for (let x = Math.floor(spot[0] - rad); x <= spot[0] + rad; x++) {
+          if (Math.hypot(x - spot[0], y - spot[1]) > rad || x < 0 || y < 0 || x >= W || y >= img.height) continue;
+          tot++;
+          if (!region.mask[y * W + x]) off++;
+        }
+      score += tot ? off / tot : 0;
+      const pc = applyH(H, c);
+      if (cands.some((p) => Math.hypot(p[0] - pc[0], p[1] - pc[1]) < 2 * rad)) score += 0.5;
+    }
+    // no evidence either way: the near (bottom) edge is a short end, as in broadcast and most phone shots
+    const bottomShort = Math.min(q[0][1], q[1][1]) > Math.max(q[2][1], q[3][1]) - 1e-9 ? 0.01 : 0;
+    score += bottomShort;
+    if (!best || score > best.score) best = { score, H, q };
+  }
+  if (!best) return null;
+  return CORNER_IDS.map((id) => applyH(best!.H, pocketCenter(table, id)));
+}
+
+/**
+ * How well a corner guess fits the cloth: the share of cloth inside its nose
+ * rectangle (balls and lines aside). Below ~0.85 it is not the table.
+ */
+export function clothFit(corners: Pt[], region: ClothRegion, img: RGBAImage, table: Table): number {
+  const world = CORNER_IDS.map((id) => pocketCenter(table, id));
+  const H = solveHomography(world, corners);
+  if (!H) return -1;
+  const { width: W, height: Hh } = img;
+  let tot = 0;
+  let cloth = 0;
+  for (let i = 1; i < 12; i++)
+    for (let j = 1; j < 6; j++) {
+      const [x, y] = applyH(H, [(table.L * i) / 12, (table.W * j) / 6]);
+      const xi = Math.round(x);
+      const yi = Math.round(y);
+      tot++;
+      if (xi < 0 || yi < 0 || xi >= W || yi >= Hh) continue;
+      // a 3×3 neighbourhood: a ball or a line under one sample does not count against it
+      let any = 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (region.mask[Math.min(Hh - 1, Math.max(0, yi + dy)) * W + Math.min(W - 1, Math.max(0, xi + dx))]) any = 1;
+      cloth += any;
+    }
+  return cloth / tot;
+}
+
+/** Full detection: corners from the cloth outline or the pockets (whichever fits the cloth better), then the balls. */
 export function detect(img: RGBAImage, table: Table, R: number): Detection {
-  const cands = pocketCandidates(img);
-  const corners = findCorners(cands, table);
+  const region = clothRegion(img);
+  const useCloth = !!region && region.area > 0.08 * img.width * img.height;
+  const diag = Math.hypot(img.width, img.height);
+  // A pocket sits at the cloth's edge. Corner pockets are inside the cushion-back outline and side pockets just
+  // outside it, so a blob deep inside (balls, shadows) or more than a little outside (text, background) is not one.
+  const outline = useCloth ? (quadFromHull(region!.hull) ?? region!.hull) : null;
+  const cands = pocketCandidates(
+    img,
+    outline ? (p) => (insidePoly(p, outline) ? distToPoly(p, outline) < 0.06 * diag : distToPoly(p, outline) < 0.02 * diag) : undefined,
+  );
+  // pockets are the sharper cue when they fit the cloth; else the cloth outline (pockets hidden, or decoys about)
+  const byPockets = findCorners(cands, table);
+  let corners: Pt[] | null = byPockets;
+  if (useCloth) {
+    const fitP = byPockets ? clothFit(byPockets, region!, img, table) : 0;
+    if (fitP < 0.9) {
+      const byCloth = cornersFromCloth(region!, img, table, cands);
+      const fitC = byCloth ? clothFit(byCloth, region!, img, table) : 0;
+      corners = fitC >= 0.85 && fitC > fitP ? byCloth : fitP >= 0.85 ? byPockets : null;
+    }
+  }
   const quad = corners ?? defaultCorners(img.width, img.height);
   const map = tableMapping(quad, table, R, img.width, img.height);
   const balls = corners && map ? findBalls(img, map, table, R) : [];
