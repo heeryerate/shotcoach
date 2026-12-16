@@ -201,9 +201,10 @@ const isBreakSet = (set: GenSet | null) => set === 'eightBreak' || set === 'nine
 const live = () => (st.game && !st.game.over ? st.game : null);
 
 /** The opening break of an 8-/9-ball rack (its own power range). */
+let layoutBreak = true;
 export function isBreakNow(): boolean {
   if (!isBreakSet(st.layoutSet)) return false;
-  return st.game ? st.game.breakShot : !H.canUndo(hist);
+  return st.game ? st.game.breakShot : layoutBreak && !H.canUndo(hist);
 }
 /** Top of the power bar: 11 m/s for a break, 5 m/s otherwise. */
 export const speedMax = () => (isBreakNow() ? SPEED_MAX_BREAK : SPEED_MAX_SHOT);
@@ -644,11 +645,13 @@ export function redo() {
 }
 
 // ---------------- layout ----------------
-export function setLayout(balls: BallPlacement[], set: GenSet | null = null) {
+/** `breakPending` false: a break layout restored mid-game (its break was already played). */
+export function setLayout(balls: BallPlacement[], set: GenSet | null = null, breakPending = true) {
   stopReplay();
   st.balls = balls.map((b) => ({ ...b }));
   st.layoutSet = set;
-  startGame(isBreakSet(set));
+  layoutBreak = breakPending;
+  startGame(isBreakSet(set) && breakPending);
   st.selected = null;
   st.potOptions = null;
   st.potLock = null;
@@ -783,7 +786,9 @@ export function paramsChanged() {
 
 export function scenario(balls: BallPlacement[] = st.balls, shot: Shot = st.shot): Scenario {
   const d = diffFromDefault(st.params);
-  return { version: 1, table: st.settings.tableKey, balls, shot: { ...shot }, params: Object.keys(d).length ? d : undefined };
+  const set = st.layoutSet ?? st.gen.set;
+  const layout = { set, mode: st.gen.mode, count: st.gen.count, brk: isBreakNow() };
+  return { version: 1, table: st.settings.tableKey, balls, shot: { ...shot }, params: Object.keys(d).length ? d : undefined, layout };
 }
 
 /** Decorations for frames of a given shot (its own orientation tracks). */

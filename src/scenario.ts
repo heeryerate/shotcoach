@@ -1,6 +1,7 @@
 import type { Shot } from './physics/collisions';
 import type { PhysicsParams } from './physics/params';
 import type { Table } from './physics/table';
+import type { BallCount, GenMode, GenSet } from './generator';
 
 export interface BallPlacement {
   id: number;
@@ -18,6 +19,15 @@ export interface Scenario {
   balls: BallPlacement[];
   shot: Shot;
   params?: Partial<PhysicsParams>;
+  /** the generator layout and option it came from; brk: the opening break is still to be played */
+  layout?: ScenarioLayout;
+}
+
+export interface ScenarioLayout {
+  set: GenSet;
+  mode?: GenMode;
+  count?: BallCount;
+  brk?: boolean;
 }
 
 export const DEFAULT_SHOT: Shot = { aimDeg: 0, speed: 2.0, tipX: 0, tipY: 0, elevDeg: 0 };
@@ -137,7 +147,8 @@ export function fromJSON(text: string): Scenario {
   if (o.version !== 1 || !Array.isArray(o.balls) || !o.shot) throw new Error('Not a ShotCoach scenario file');
   for (const b of o.balls) if (typeof b.id !== 'number' || typeof b.x !== 'number' || typeof b.y !== 'number') throw new Error('Bad ball entry');
   const balls: BallPlacement[] = o.balls.map((b: BallPlacement) => ({ id: b.id, x: b.x, y: b.y, ...(b.locked ? { locked: true } : {}) }));
-  return { version: 1, table: o.table ?? '9ft', name: o.name, balls, shot: { ...DEFAULT_SHOT, ...o.shot }, params: o.params };
+  const layout = o.layout && typeof o.layout.set === 'string' ? (o.layout as ScenarioLayout) : undefined;
+  return { version: 1, table: o.table ?? '9ft', name: o.name, balls, shot: { ...DEFAULT_SHOT, ...o.shot }, params: o.params, layout };
 }
 
 export function toHash(s: Scenario): string {
@@ -145,6 +156,7 @@ export function toHash(s: Scenario): string {
     s.table,
     s.balls.map((b) => `${b.id}:${Math.round(b.x * 1e4)}:${Math.round(b.y * 1e4)}${b.locked ? ':L' : ''}`).join(','),
     [s.shot.aimDeg, s.shot.speed, s.shot.tipX, s.shot.tipY, s.shot.elevDeg].map((v) => round(v, 4)).join(','),
+    ...(s.layout ? [[s.layout.set, s.layout.mode ?? '', s.layout.count ?? '', s.layout.brk ? 1 : 0].join(',')] : []),
   ].join('|');
   return 's=' + encodeURIComponent(compact);
 }
@@ -153,7 +165,7 @@ export function fromHash(hash: string): Scenario | null {
   const m = /s=([^&]+)/.exec(hash);
   if (!m) return null;
   try {
-    const [table, ballsS, shotS] = decodeURIComponent(m[1]).split('|');
+    const [table, ballsS, shotS, layoutS] = decodeURIComponent(m[1]).split('|');
     const balls = ballsS.split(',').map((t) => {
       const [idS, xS, yS, flag] = t.split(':');
       const b: BallPlacement = { id: Number(idS), x: Number(xS) / 1e4, y: Number(yS) / 1e4 };
@@ -163,7 +175,14 @@ export function fromHash(hash: string): Scenario | null {
     if (balls.some((b) => !Number.isFinite(b.x + b.y + b.id))) return null;
     const [aimDeg, speed, tipX, tipY, elevDeg] = shotS.split(',').map(Number);
     if ([aimDeg, speed, tipX, tipY, elevDeg].some((v) => !Number.isFinite(v))) return null;
-    return { version: 1, table, balls, shot: { aimDeg, speed, tipX, tipY, elevDeg } };
+    let layout: ScenarioLayout | undefined;
+    if (layoutS) {
+      const [set, mode, count, brk] = layoutS.split(',');
+      layout = { set: set as GenSet, brk: brk === '1' };
+      if (mode) layout.mode = mode as GenMode;
+      if (count) layout.count = count === 'random' ? 'random' : Number(count);
+    }
+    return { version: 1, table, balls, shot: { aimDeg, speed, tipX, tipY, elevDeg }, layout };
   } catch {
     return null;
   }

@@ -48,7 +48,8 @@ All constants live in `params.ts` and are editable in the app
 Top bar: Aim · Move · Add · Remove · Lock | Reset · Undo · Redo | Next · Replay · **Shoot** · Export · ☰.
 
 A header above the table shows the generator and layout option in use (e.g. "3-ball · Snooker"), the table, and the
-game state. The foul warning and the short notices (toasts) also appear on that line, so nothing covers the table.
+game state. Links, scenario files and the autosave remember the layout and option, so a reload keeps the label (older
+links and files show the current generator choice). The foul warning and the short notices (toasts) also appear on that line, so nothing covers the table.
 The table and the panel are centred together as one block, with the table right under the header. For 8-ball random
 and 9-ball random, the ball count (Random, 1, 2, 3, …) is a row of buttons in the Generator tab.
 
