@@ -45,7 +45,8 @@ All constants live in `params.ts` and are editable in the app
 - **Power** bar: 0.2–5 m/s (default 2.5). On an 8-/9-ball break it is 0.2–11 m/s (default 9).
 - **Fine-aim** jog strip.
 
-Top bar: Aim · Move · Add · Remove · Lock | Reset · Undo · Redo | Next · Replay · **Shoot** · Export · ☰.
+Top bar: Aim · Move · Add · Remove · Lock | Reset · Undo · Redo | Next · Replay | Import · Export · ☰.
+Right panel: Tip · Elevation · Power · **Shoot** · Fine aim. The table resizes with the browser window.
 
 A header above the table shows the generator and layout option in use (e.g. "3-ball · Snooker"), the table, and the
 game state. Links, scenario files and the autosave remember the layout and option, so a reload keeps the label (older

@@ -35,6 +35,7 @@ export function attachCanvas(el: HTMLCanvasElement) {
   new ResizeObserver(resize).observe(el);
   const stage = el.closest<HTMLElement>('.stage');
   if (stage) new ResizeObserver(fitStage).observe(stage);
+  window.addEventListener('resize', fitStage);
   bindPointer();
 }
 
@@ -51,7 +52,9 @@ function fitStage() {
   const cs = getComputedStyle(stage);
   const pad = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
   const gap = parseFloat(cs.columnGap) || 0;
-  const availW = stage.clientWidth - pad - gap - panel.getBoundingClientRect().width;
+  // the width the page gives the stage, not its content's (a fixed --fit-w would keep it from ever shrinking)
+  const given = stage.parentElement?.clientWidth ?? stage.clientWidth;
+  const availW = given - pad - gap - panel.getBoundingClientRect().width;
   const availH = wrap.getBoundingClientRect().height;
   if (availW < 2 || availH < 2) return;
   const F = st.table.spec.railWidth;

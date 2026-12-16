@@ -31,6 +31,7 @@ body {
 body {
   display: grid;
   grid-template-rows: auto 1fr;
+  grid-template-columns: minmax(0, 1fr);
   height: 100dvh;
 }
 button,
@@ -220,6 +221,7 @@ button i + span {
 /* ---------- stage: table | right panel ---------- */
 .stage {
   display: grid;
+  min-width: 0;
   grid-template-columns: 1fr 112px;
   gap: 8px;
   padding: 8px;
@@ -775,11 +777,24 @@ button i + span {
 .seg .seg-select option {
   background: var(--panel);
 }
+/* Shoot lives in the right panel, between power and fine aim */
+.pcard.shoot-card {
+  padding: 0;
+  background: none;
+  border: none;
+  box-shadow: none;
+}
 button.shoot {
-  padding: 7px 18px;
+  width: 100%;
+  min-height: 46px;
+  justify-content: center;
+  padding: 8px 6px;
   font-size: 15px;
   letter-spacing: 0.01em;
   border-radius: 12px;
+}
+button.shoot span {
+  display: inline !important;
 }
 button.shoot:not(:disabled):not(.blocked) {
   animation: shoot-ready 2.8s var(--ease) 0.6s 1;
@@ -1270,12 +1285,6 @@ button.shoot:not(:disabled):not(.blocked) {
   .topbar > .seg,
   .topbar > .dd {
     flex: none;
-  }
-  button.shoot {
-    padding: 6px 14px;
-  }
-  button.shoot span {
-    display: inline !important;
   }
 }
 @media (max-width: 520px) {
