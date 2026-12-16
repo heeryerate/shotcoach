@@ -16,8 +16,13 @@ Target: web first, then iOS via Capacitor. See README.md for features/roadmap.
 - Table geometry comes from `references/pool-table-reference`. `tests/table.test.ts` checks `makeTable` against its
   `geometry/*.json`. Balls and pockets never scale between tables.
 - `src/render.ts` `View` maps world↔screen and auto-rotates to portrait on tall screens.
-- Layout: on a fine pointer (laptop/desktop) the page has a floor of 820 × 680 and scrolls below it. Every
-  small-screen `@media` rule (and the `matchMedia` in topbar.ts) carries `and (pointer: coarse)`: keep it on new ones.
+- Layout: `fitStage` (controller) sizes the table and the stroke panel together.
+  - The panel is a fixed design scaled by `--k`: 124 × 600 beside a flat table, 92 × 520 beside an upright one on a
+    phone. Its height always equals the table's.
+  - Panel sizes in CSS are `calc(N px * var(--k, 1))`.
+  - On a fine pointer, k ≥ 0.75 and the page floor is 980 × 590.
+  - Every small-screen `@media` rule (and the `matchMedia` in topbar.ts) carries `and (pointer: coarse)`: keep it on
+    new ones.
 - `src/state.ts` holds state, a topic event bus (`on`/`emit`) and localStorage keys. `src/controller.ts` owns the
   sim, the table canvas, pointer input and every action. UI widgets live in `src/ui/` (top bar, HUD, menu tabs)
   and only call controller functions and listen to topics. `main.ts` only boots.

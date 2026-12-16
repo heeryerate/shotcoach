@@ -44,24 +44,61 @@ export function attachCanvas(el: HTMLCanvasElement) {
  * and the panel together as one block. Observes the stage (not the canvas), so
  * changing the column never feeds back into this measurement.
  */
+/**
+ * Size the table and the stroke panel together. The panel is a fixed design
+ * (flat table: 124 × 600 px; upright: 92 × 520 on a phone, 124 × 700 otherwise)
+ * scaled by k so its height equals the table's on-screen height: the short edge
+ * on a laptop, the long edge on a phone. CSS reads --fit-w, --fit-h, --panel-w, --k.
+ */
+const K_MIN_FINE = 0.75; // below this the panel text gets too small: the page floor in style.css matches it
+const K_MIN_COARSE = 0.6;
+const K_MAX = 1.6;
 function fitStage() {
   const stage = canvas?.closest<HTMLElement>('.stage');
-  const wrap = canvas?.parentElement;
-  const panel = stage?.querySelector<HTMLElement>('.panel');
-  if (!stage || !wrap || !panel) return;
+  const head = stage?.querySelector<HTMLElement>('.table-head');
+  if (!stage || !head) return;
+  // phones on their side keep their own two-column panel
+  if (matchMedia('(max-height: 520px) and (min-width: 600px) and (pointer: coarse)').matches) {
+    for (const v of ['--fit-h', '--k']) stage.style.removeProperty(v);
+    stage.style.removeProperty('--panel-w');
+    const cs = getComputedStyle(stage);
+    const pw = parseFloat(cs.getPropertyValue('--panel-w')) || 196;
+    const availW = (stage.parentElement?.clientWidth ?? stage.clientWidth) - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - (parseFloat(cs.columnGap) || 0) - pw;
+    const availH = stage.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - head.offsetHeight - (parseFloat(cs.rowGap) || 0);
+    const F = st.table.spec.railWidth;
+    const aspect = (st.table.L + 2 * F) / (st.table.W + 2 * F);
+    stage.style.setProperty('--fit-w', `${Math.floor(Math.min(availW, availH * aspect))}px`);
+    return;
+  }
   const cs = getComputedStyle(stage);
-  const pad = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
-  const gap = parseFloat(cs.columnGap) || 0;
+  const colGap = parseFloat(cs.columnGap) || 0;
+  const rowGap = parseFloat(cs.rowGap) || 0;
   // the width the page gives the stage, not its content's (a fixed --fit-w would keep it from ever shrinking)
   const given = stage.parentElement?.clientWidth ?? stage.clientWidth;
-  const availW = given - pad - gap - panel.getBoundingClientRect().width;
-  const availH = wrap.getBoundingClientRect().height;
+  const availW = given - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - colGap;
+  const availH = stage.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - head.offsetHeight - rowGap;
   if (availW < 2 || availH < 2) return;
+  const coarse = matchMedia('(pointer: coarse)').matches;
   const F = st.table.spec.railWidth;
-  const rotated = availH > availW * 1.15; // the same rule as View.fit
-  const aspect = rotated ? (st.table.W + 2 * F) / (st.table.L + 2 * F) : (st.table.L + 2 * F) / (st.table.W + 2 * F);
-  const fitW = Math.floor(Math.min(availW, availH * aspect));
-  stage.style.setProperty('--fit-w', `${fitW}px`);
+  const flatA = (st.table.L + 2 * F) / (st.table.W + 2 * F);
+  const upright = availH > availW * 1.15; // the same rule as View.fit
+  const a = upright ? 1 / flatA : flatA; // on-screen width / height
+  const W0 = upright && coarse && given <= 520 ? 92 : 124;
+  const H0 = upright ? W0 * (W0 === 92 ? 520 / 92 : 700 / 124) : 600;
+  const kMin = coarse ? K_MIN_COARSE : K_MIN_FINE;
+  let th = Math.min(availH, availW / (a + W0 / H0));
+  let k = th / H0;
+  if (k > K_MAX) {
+    k = K_MAX;
+    th = Math.min(availH, (availW - W0 * k) / a);
+  } else if (k < kMin) {
+    k = kMin;
+    th = k * H0;
+  }
+  stage.style.setProperty('--fit-w', `${Math.floor(a * th)}px`);
+  stage.style.setProperty('--fit-h', `${Math.floor(th)}px`);
+  stage.style.setProperty('--panel-w', `${Math.floor(W0 * k)}px`);
+  stage.style.setProperty('--k', k.toFixed(4));
 }
 
 function resize() {

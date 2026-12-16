@@ -1877,11 +1877,93 @@ button.shoot:not(:disabled):not(.blocked) {
   color: var(--accent);
 }
 
-/* Laptop and desktop: below this size the table and panel get too cramped, so the page stops
-   shrinking and the window scrolls. The phone and tablet layouts above are for touch screens. */
+/* ---- v0.18.3: the table and the stroke panel sized together (fitStage in controller.ts) ----
+   The panel's height is the table's on-screen height (short edge on a laptop, long edge on a phone),
+   and everything in it scales by --k. */
+.stage {
+  grid-template-columns: var(--fit-w, minmax(0, 1fr)) var(--panel-w);
+  grid-template-rows: auto var(--fit-h, minmax(0, 1fr));
+  align-content: start;
+}
+.stage > .table-head {
+  grid-column: 1 / -1;
+}
+.stage > .panel {
+  grid-row: 2;
+  min-height: 0;
+  overflow: hidden;
+}
+.panel {
+  gap: calc(8px * var(--k, 1));
+}
+.pcard {
+  padding: calc(8px * var(--k, 1));
+  gap: calc(6px * var(--k, 1));
+}
+.pcard header b {
+  font-size: calc(10px * var(--k, 1));
+}
+.pcard header output {
+  font-size: calc(12px * var(--k, 1));
+}
+.power {
+  width: calc(46px * var(--k, 1));
+  min-height: calc(50px * var(--k, 1));
+}
+.power .thumb {
+  width: calc(30px * var(--k, 1));
+  height: calc(12px * var(--k, 1));
+}
+button.shoot {
+  min-height: calc(46px * var(--k, 1));
+  padding: calc(8px * var(--k, 1)) calc(6px * var(--k, 1));
+  font-size: calc(15px * var(--k, 1));
+  border-radius: calc(12px * var(--k, 1));
+}
+button.shoot i svg {
+  width: calc(17px * var(--k, 1));
+  height: calc(17px * var(--k, 1));
+}
+.jog {
+  height: calc(28px * var(--k, 1));
+}
+/* the narrow phone panel's own sizes, scaled the same way */
+@media (max-width: 520px) and (pointer: coarse) {
+  .panel {
+    gap: calc(6px * var(--k, 1));
+  }
+  .pcard {
+    padding: calc(6px * var(--k, 1));
+    gap: calc(4px * var(--k, 1));
+  }
+  .pcard header output {
+    font-size: calc(10.5px * var(--k, 1));
+  }
+  .power {
+    width: calc(38px * var(--k, 1));
+  }
+  .power .thumb {
+    width: calc(26px * var(--k, 1));
+  }
+}
+/* phones on their side keep their two-column panel, unscaled */
+@media (max-height: 520px) and (min-width: 600px) and (pointer: coarse) {
+  .stage > .panel {
+    grid-row: 1 / 3;
+  }
+  .stage > .table-head {
+    grid-column: 1;
+  }
+  .stage {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+}
+
+/* Laptop and desktop: the layout stops shrinking at the size where the panel reaches its smallest
+   scale (k = 0.75, a 450 px table); below it the window scrolls. Touch screens have their own layouts. */
 @media (pointer: fine) {
   body {
-    min-width: 820px;
-    min-height: 680px;
+    min-width: 980px;
+    min-height: 590px;
   }
 }
