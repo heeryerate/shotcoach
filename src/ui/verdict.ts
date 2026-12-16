@@ -27,6 +27,7 @@ export function initVerdict() {
   const syncBadge = () => {
     const f = st.mode === 'aim' && st.phase === 'setup' && !st.verdict ? st.previewFoul : null;
     badge.textContent = f ? `⚠ ${f}` : '';
+    badge.title = f ?? '';
     badge.hidden = !f;
   };
   const syncModal = () => {

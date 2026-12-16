@@ -16,7 +16,7 @@ export function initGeneratorTab(root: HTMLElement) {
     </div>
     <div id="countBox">
       <h3>Balls</h3>
-      <div class="chips" id="genCount"></div>
+      <div class="count-chips" id="genCount"></div>
     </div>
     <div id="genNote" class="note" hidden></div>
   `;
@@ -32,8 +32,10 @@ export function initGeneratorTab(root: HTMLElement) {
   q('#genModes').addEventListener('change', (e) => {
     busy(() => C.runGenerator({ mode: (e.target as HTMLInputElement).value as never }));
   });
-  count.addEventListener('change', (e) => {
-    const val = (e.target as HTMLInputElement).value;
+  count.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-count]');
+    if (!b) return;
+    const val = b.dataset.count!;
     const v: BallCount = val === 'random' ? 'random' : parseInt(val);
     busy(() => C.runGenerator({ count: v }));
   });
@@ -52,8 +54,7 @@ export function initGeneratorTab(root: HTMLElement) {
     if (info?.maxBalls) {
       const max = info.maxBalls;
       const cur = st.gen.count === 'random' ? 'random' : String(Math.min(max, st.gen.count));
-      const chip = (v: string, l: string) =>
-        `<label><input type="radio" name="genCount" value="${v}"${v === cur ? ' checked' : ''} /><span>${l}</span></label>`;
+      const chip = (v: string, l: string) => `<button type="button" data-count="${v}"${v === cur ? ' class="on"' : ''}>${l}</button>`;
       count.innerHTML = chip('random', 'Random') + Array.from({ length: max }, (_, i) => chip(String(i + 1), String(i + 1))).join('');
     }
     const note = q('#genNote');

@@ -35,8 +35,8 @@ export class View {
     public table: Table,
     public width: number,
     public height: number,
-    /** 'end': spare width goes to the left (the table sits against the panel) and spare height below */
-    public align: 'center' | 'end' = 'center',
+    /** 'top': centred across, spare height below the table (it sits right under the header) */
+    public align: 'center' | 'top' = 'center',
   ) {
     this.fit(width, height);
   }
@@ -51,10 +51,9 @@ export class View {
     const [sw, sh] = this.rotated ? [W, L] : [L, W];
     this.scale = Math.min(width / sw, height / sh);
     const spare = width - sw * this.scale;
-    this.ox = (this.align === 'end' && !this.rotated ? spare : spare / 2) + F * this.scale;
+    this.ox = spare / 2 + F * this.scale;
     const spareH = height - sh * this.scale;
-    // 'end' also sits the table at the top, right under the header
-    this.oy = (this.align === 'end' ? 0 : spareH / 2) + F * this.scale;
+    this.oy = (this.align === 'top' ? 0 : spareH / 2) + F * this.scale;
   }
 
   toScreen(x: number, y: number): [number, number] {

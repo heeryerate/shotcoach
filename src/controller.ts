@@ -33,7 +33,32 @@ export function attachCanvas(el: HTMLCanvasElement) {
   ctx = el.getContext('2d')!;
   view = new View(st.table, 800, 400);
   new ResizeObserver(resize).observe(el);
+  const stage = el.closest<HTMLElement>('.stage');
+  if (stage) new ResizeObserver(fitStage).observe(stage);
   bindPointer();
+}
+
+/**
+ * Size the table column to the table itself, so the stage can centre the table
+ * and the panel together as one block. Observes the stage (not the canvas), so
+ * changing the column never feeds back into this measurement.
+ */
+function fitStage() {
+  const stage = canvas?.closest<HTMLElement>('.stage');
+  const wrap = canvas?.parentElement;
+  const panel = stage?.querySelector<HTMLElement>('.panel');
+  if (!stage || !wrap || !panel) return;
+  const cs = getComputedStyle(stage);
+  const pad = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
+  const gap = parseFloat(cs.columnGap) || 0;
+  const availW = stage.clientWidth - pad - gap - panel.getBoundingClientRect().width;
+  const availH = wrap.getBoundingClientRect().height;
+  if (availW < 2 || availH < 2) return;
+  const F = st.table.spec.railWidth;
+  const rotated = availH > availW * 1.15; // the same rule as View.fit
+  const aspect = rotated ? (st.table.W + 2 * F) / (st.table.L + 2 * F) : (st.table.L + 2 * F) / (st.table.W + 2 * F);
+  const fitW = Math.floor(Math.min(availW, availH * aspect));
+  stage.style.setProperty('--fit-w', `${fitW}px`);
 }
 
 function resize() {
@@ -42,14 +67,7 @@ function resize() {
   dpr = window.devicePixelRatio || 1;
   canvas.width = Math.round(r.width * dpr);
   canvas.height = Math.round(r.height * dpr);
-  view = new View(st.table, r.width, r.height, 'end');
-  // the header above the table spans the table's own width
-  const F = st.table.spec.railWidth * view.scale;
-  const x0 = view.ox - F;
-  const tw = (view.rotated ? st.table.W : st.table.L) * view.scale + 2 * F;
-  const stage = canvas.closest('.stage') as HTMLElement | null;
-  stage?.style.setProperty('--tbl-x', `${Math.max(0, x0)}px`);
-  stage?.style.setProperty('--tbl-w', `${tw}px`);
+  view = new View(st.table, r.width, r.height, 'top');
   draw();
 }
 
@@ -750,7 +768,10 @@ export function setTable(key: string, rescale: boolean) {
       b.y *= st.table.W / old.W;
     }
   saveJSON(KEYS.settings, st.settings);
-  if (canvas) resize();
+  if (canvas) {
+    fitStage();
+    resize();
+  }
   emit('settings');
   backToSetup();
 }
