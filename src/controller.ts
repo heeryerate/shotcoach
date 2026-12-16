@@ -35,8 +35,52 @@ export function attachCanvas(el: HTMLCanvasElement) {
   new ResizeObserver(resize).observe(el);
   const stage = el.closest<HTMLElement>('.stage');
   if (stage) new ResizeObserver(fitStage).observe(stage);
-  window.addEventListener('resize', fitStage);
+  window.addEventListener('resize', onWindowResize);
+  fitPage();
   bindPointer();
+}
+
+function onWindowResize() {
+  fitPage();
+  fitStage();
+  if (canvas) resize();
+  emit('viewport'); // a scale change moves canvases without resizing them: the panel refits on this
+}
+
+/**
+ * Laptop and desktop windows (fine pointer). A window taller than 1.2 × its width
+ * gets the portrait page (upright table, wrapped top bar). Below the mode's design
+ * floor the whole page is laid out at the floor size and scaled down to fit, so
+ * the app works down to about 1/8 of a full-size window.
+ */
+const PORTRAIT_C = 1.2;
+const FLOOR_LAND: [number, number] = [980, 590];
+const FLOOR_PORT: [number, number] = [560, 820];
+const S_MIN = 0.3;
+function fitPage() {
+  const html = document.documentElement;
+  const body = document.body;
+  const clear = () => {
+    html.classList.remove('scaled');
+    body.classList.remove('scaled');
+    for (const v of ['--s', '--page-w', '--page-h']) body.style.removeProperty(v);
+  };
+  if (matchMedia('(pointer: coarse)').matches) {
+    body.classList.remove('portrait');
+    return clear();
+  }
+  const W = window.innerWidth;
+  const H = window.innerHeight;
+  const portrait = H > PORTRAIT_C * W;
+  body.classList.toggle('portrait', portrait);
+  const [fw, fh] = portrait ? FLOOR_PORT : FLOOR_LAND;
+  const s = Math.max(S_MIN, Math.min(1, W / fw, H / fh));
+  if (s >= 1) return clear();
+  html.classList.add('scaled');
+  body.classList.add('scaled');
+  body.style.setProperty('--s', s.toFixed(4));
+  body.style.setProperty('--page-w', `${Math.max(W / s, fw)}px`);
+  body.style.setProperty('--page-h', `${Math.max(H / s, fh)}px`);
 }
 
 /**
@@ -81,7 +125,8 @@ function fitStage() {
   const coarse = matchMedia('(pointer: coarse)').matches;
   const F = st.table.spec.railWidth;
   const flatA = (st.table.L + 2 * F) / (st.table.W + 2 * F);
-  const upright = availH > availW * 1.15; // the same rule as View.fit
+  // a laptop follows the page mode (fitPage); a touch screen the space left for the table
+  const upright = coarse ? availH > availW * 1.15 : document.body.classList.contains('portrait');
   const a = upright ? 1 / flatA : flatA; // on-screen width / height
   const W0 = upright && coarse && given <= 520 ? 92 : 124;
   const H0 = upright ? W0 * (W0 === 92 ? 520 / 92 : 700 / 124) : 600;

@@ -20,7 +20,13 @@ Target: web first, then iOS via Capacitor. See README.md for features/roadmap.
   - The panel is a fixed design scaled by `--k`: 124 × 600 beside a flat table, 92 × 520 beside an upright one on a
     phone. Its height always equals the table's.
   - Panel sizes in CSS are `calc(N px * var(--k, 1))`.
-  - On a fine pointer, k ≥ 0.75 and the page floor is 980 × 590.
+  - On a fine pointer, `fitPage` picks the page mode and scale:
+    - portrait (`body.portrait`: upright table, wrapped top bar) when height > 1.2 × width;
+    - below the floor (980 × 590 landscape, 560 × 820 portrait) `body.scaled` lays the page out at the floor and
+      shrinks it with `transform: scale(--s)`.
+  - Pointer and drawing code must measure with `getBoundingClientRect` (never `offsetWidth`/`clientWidth`), or it
+    breaks when scaled.
+  - A window resize emits `'viewport'`, which makes the panel canvases refit.
   - Every small-screen `@media` rule (and the `matchMedia` in topbar.ts) carries `and (pointer: coarse)`: keep it on
     new ones.
 - `src/state.ts` holds state, a topic event bus (`on`/`emit`) and localStorage keys. `src/controller.ts` owns the

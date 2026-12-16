@@ -1959,11 +1959,25 @@ button.shoot i svg {
   }
 }
 
-/* Laptop and desktop: the layout stops shrinking at the size where the panel reaches its smallest
-   scale (k = 0.75, a 450 px table); below it the window scrolls. Touch screens have their own layouts. */
-@media (pointer: fine) {
-  body {
-    min-width: 980px;
-    min-height: 590px;
-  }
+/* ---- v0.18.4: laptop windows (fitPage in controller.ts) ----
+   Below the design floor the page is laid out at the floor size and scaled down to fit the window. */
+html.scaled {
+  overflow: hidden;
+}
+body.scaled {
+  width: var(--page-w);
+  height: var(--page-h);
+  transform: scale(var(--s));
+  transform-origin: 0 0;
+}
+/* a tall window: upright table, the top bar on two rows, labels as icons */
+body.portrait .topbar {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+body.portrait .topbar button span {
+  display: none;
+}
+body.portrait .topbar button i + span {
+  margin: 0;
 }

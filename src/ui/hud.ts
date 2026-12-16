@@ -176,6 +176,11 @@ export function initHud() {
   on((t) => {
     // the bar's range changes between a break and ordinary shots
     if (t === 'shot' || t === 'game' || t === 'history') sync();
+    if (t === 'viewport') {
+      fit(tip);
+      fit(elev);
+      sync();
+    }
   });
   const ro = new ResizeObserver(() => {
     fit(tip);

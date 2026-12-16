@@ -48,8 +48,12 @@ All constants live in `params.ts` and are editable in the app
 Top bar: Aim · Move · Add · Remove · Lock | Reset · Undo · Redo | Next · Replay | Import · Export · ☰.
 Right panel: Tip · Elevation · Power · **Shoot** · Fine aim. The table and the panel resize together with the
 browser window, and the panel is always exactly as tall as the table: its short edge on a laptop, its long edge on a
-phone. On a laptop or desktop the layout stops shrinking at 980 × 590, and smaller windows scroll. Phones and
-tablets (touch screens) have their own layouts.
+phone. On a laptop or desktop:
+- a window taller than 1.2 × its width gets the upright table, as on a phone;
+- below 980 × 590 (upright: 560 × 820) the whole app scales down to fit, so it still works in a window about 1/8 the
+  size of a full screen.
+
+Phones and tablets (touch screens) have their own layouts.
 
 A header above the table shows the generator and layout option in use (e.g. "3-ball · Snooker"), the table, and the
 game state. Links, scenario files and the autosave remember the layout and option, so a reload keeps the label (older

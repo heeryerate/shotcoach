@@ -134,7 +134,7 @@ export const st: State = {
 };
 
 /** What changed; UI modules re-render the parts they care about. */
-export type Topic = 'shot' | 'layout' | 'params' | 'settings' | 'sim' | 'phase' | 'mode' | 'gen' | 'presets' | 'target' | 'history' | 'game' | 'verdict' | 'replay';
+export type Topic = 'shot' | 'layout' | 'params' | 'settings' | 'sim' | 'phase' | 'mode' | 'gen' | 'presets' | 'target' | 'history' | 'game' | 'verdict' | 'replay' | 'viewport';
 type Listener = (t: Topic) => void;
 const listeners = new Set<Listener>();
 export function on(fn: Listener) {
