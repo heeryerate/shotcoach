@@ -55,6 +55,7 @@ export function initVerdict() {
   on((t) => {
     if (t === 'game' || t === 'layout' || t === 'history' || t === 'gen' || t === 'settings') syncChip();
     if (t === 'sim' || t === 'mode' || t === 'phase' || t === 'verdict') syncBadge();
+    if (t === 'sim' && st.game?.rules === '8') syncChip(); // the 8's call follows the shot being aimed
     if (t === 'verdict') syncModal();
   });
   syncChip();

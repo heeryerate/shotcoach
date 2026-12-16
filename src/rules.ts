@@ -70,6 +70,23 @@ export function legalFirst(game: GameState, balls: { id: number }[]): { ids: num
 }
 
 /**
+ * The called pocket for the 8 is the one being shot at: the locked pot line's
+ * pocket when the 8 is the locked target, else the pocket the predicted shot
+ * sends the 8 into, else none (the 8 does not drop, nothing to call). Only on
+ * the 8 in 8-ball, not on a break; otherwise the game is returned as it is.
+ */
+export function callPocket(
+  game: GameState,
+  balls: { id: number }[],
+  lock: { target: number; pocket: PocketId } | null,
+  predictedEight: PocketId | null,
+): GameState {
+  if (game.rules !== '8' || game.breakShot || legalFirst(game, balls).label !== 'the 8') return game;
+  const marked = lock && lock.target === 8 ? lock.pocket : predictedEight;
+  return marked === game.marked ? game : { ...game, marked };
+}
+
+/**
  * The ball to aim at: 9-ball, the lowest on the table; 8-ball, the lowest of
  * the shooter's group (open table: the lowest but the 8), the 8 last. Without
  * rules, the lowest object ball. The blocker is never a target.

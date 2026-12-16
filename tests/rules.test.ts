@@ -3,7 +3,7 @@ import { makeBall } from '../src/physics/ball';
 import { DEFAULT_PARAMS as P } from '../src/physics/params';
 import { simulate, type SimEvent, type SimResult } from '../src/physics/simulate';
 import { makeTable, type PocketId } from '../src/physics/table';
-import { judgeShot, newGame, ruleSetFor, spotBalls, type GameState } from '../src/rules';
+import { callPocket, judgeShot, newGame, ruleSetFor, spotBalls, type GameState } from '../src/rules';
 import { eightBallRack, nineBallRack } from '../src/scenario';
 
 const T = makeTable();
@@ -153,5 +153,30 @@ describe('helpers', () => {
     expect(ruleSetFor('three', 'auto', [])).toBe('9');
     expect(ruleSetFor(null, 'auto', [{ id: 0 }, { id: 8 }, { id: 3 }])).toBe('8');
     expect(ruleSetFor('nineBreak', 'off', [])).toBeNull();
+  });
+});
+
+describe('8-ball call follows the shot', () => {
+  const solids = eight({ groups: { 1: 'solids', 2: 'stripes' } });
+  it('on the 8: the locked pocket, else the predicted one, else none', () => {
+    const balls = [{ id: 0 }, { id: 8 }, { id: 12 }];
+    expect(callPocket(solids, balls, { target: 8, pocket: 'BL' }, 'TR').marked).toBe('BL');
+    expect(callPocket(solids, balls, null, 'TR').marked).toBe('TR');
+    expect(callPocket(solids, balls, { target: 12, pocket: 'BL' }, 'TS').marked).toBe('TS');
+    expect(callPocket({ ...solids, marked: 'BR' }, balls, null, null).marked).toBeNull();
+  });
+  it('not on the 8, or a break: unchanged', () => {
+    const g = { ...solids, marked: null };
+    expect(callPocket(g, [{ id: 0 }, { id: 8 }, { id: 3 }], null, 'TR')).toBe(g);
+    const open = eight();
+    expect(callPocket(open, [{ id: 0 }, { id: 8 }, { id: 3 }, { id: 12 }], null, 'TR')).toBe(open);
+    const brk = eight({ breakShot: true });
+    expect(callPocket(brk, [{ id: 0 }, { id: 8 }], null, 'TR')).toBe(brk);
+  });
+  it('potting the 8 where the shot goes wins; an explicit other pocket loses', () => {
+    const res = fake([0, 8, 12], [hit(0, 8), pot(8, 'TR')]);
+    const balls = [{ id: 0 }, { id: 8 }, { id: 12 }];
+    expect(judgeShot(callPocket(solids, balls, null, 'TR'), res, opts).outcome).toBe('win');
+    expect(judgeShot(callPocket(solids, balls, { target: 8, pocket: 'BL' }, 'TR'), res, opts).outcome).toBe('loss');
   });
 });

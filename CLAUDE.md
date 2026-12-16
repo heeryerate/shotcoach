@@ -70,6 +70,9 @@ Target: web first, then iOS via Capacitor. See README.md for features/roadmap.
 - `src/rules.ts` is pure. It holds the APA 8-ball and 9-ball rules (`references/8-9-ball-Rules.pdf`).
   `judgeShot(game, SimResult)` judges a shot from `res.start` and `res.events`, and returns a `Verdict`
   (fouls, outcome, spot, next state). `GameState` is part of each history `Snapshot`.
+  The 8's call is never stored by auto-aim or a pocket tap: `callPocket` (rules.ts) makes it the locked pot line's
+  pocket, else the pocket the prediction sends the 8 into. The preview, the header and `shoot()` all use it, so
+  aiming elsewhere changes the call.
   `finishShot` judges the shot; a foul or game end sets `st.verdict`, and the user's choice goes to `resolveVerdict`.
 - `scenario.ts`: rack builders, `randomLayout` (with fixed/locked balls), JSON and URL-hash serialisation.
   The hash carries layout, shot and locks but not physics; a scenario without params keeps the active preset.

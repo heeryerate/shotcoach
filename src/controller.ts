@@ -17,7 +17,7 @@ import { CUE_CHECK_MIN_ELEV, cueObstruction } from './physics/cue';
 import { DEFAULT_BREAK_SPEED, DEFAULT_SPEED, SPEED_MAX_BREAK, SPEED_MAX_SHOT } from './power';
 import { diffFromDefault } from './physicsPresets';
 import { emit, KEYS, saveJSON, st } from './state';
-import { judgeShot, legalFirst, lowestLegal, newGame, ruleSetFor, spotBalls, statusLine, type Verdict } from './rules';
+import { callPocket, judgeShot, lowestLegal, type GameState, newGame, ruleSetFor, spotBalls, statusLine, type Verdict } from './rules';
 
 const R = () => st.params.R;
 export const toBalls = (list: BallPlacement[]): Ball[] => list.map((b) => makeBall(b.id, b.x, b.y));
@@ -200,6 +200,12 @@ const judgeOpts = () => ({ jumpFoul: st.settings.jumpFoul, R: R() });
 const isBreakSet = (set: GenSet | null) => set === 'eightBreak' || set === 'nineBreak';
 const live = () => (st.game && !st.game.over ? st.game : null);
 
+/** The game with the 8's called pocket: the one being shot at (see `callPocket`). */
+function called(g: GameState): GameState {
+  const ev = st.prediction?.events.find((e) => e.type === 'pocket' && e.ball === 8);
+  return callPocket(g, st.balls, st.potLock, ev && ev.type === 'pocket' ? ev.pocket : null);
+}
+
 /** The opening break of an 8-/9-ball rack (its own power range). */
 let layoutBreak = true;
 export function isBreakNow(): boolean {
@@ -213,8 +219,9 @@ const freshStroke = (brk = isBreakNow()): Partial<Shot> => ({ tipX: 0, tipY: 0, 
 
 /** What the predicted shot would break, for the aim preview. */
 function previewFoul(): string | null {
-  const g = live();
-  if (!g || !st.prediction) return null;
+  const g0 = live();
+  if (!g0 || !st.prediction) return null;
+  const g = called(g0);
   const v = judgeShot(g, st.prediction, judgeOpts());
   if (v.illegalBreak) return v.reason.replace(/ Rerack.*$/, '');
   if (v.outcome === 'loss') return `Loses: ${v.reason}`;
@@ -236,7 +243,7 @@ export function restartGame() {
   requestSim();
 }
 
-export const gameStatus = () => (st.game ? statusLine(st.game, st.balls) : '');
+export const gameStatus = () => (st.game ? statusLine(live() ? called(st.game) : st.game, st.balls) : '');
 
 /** Back-snooker coaching checks the stick at every elevation; elsewhere a shallow cue is taken as clearing. */
 function cueCheckMin(): number {
@@ -296,10 +303,6 @@ export function autoAim() {
   if (best) {
     st.pocket = best.pocket;
     st.potLock = { target: t, pocket: best.pocket };
-    if (st.game?.rules === '8' && t === 8) {
-      st.game = { ...st.game, marked: best.pocket };
-      emit('game');
-    }
   }
   emit('target');
   setShot({ aimDeg: best ? best.aimDeg : toBall });
@@ -442,10 +445,6 @@ export function choosePocket(pid: PocketId) {
   if (!opt || st.target == null) return;
   st.pocket = pid;
   st.potLock = { target: st.target, pocket: pid };
-  if (st.game?.rules === '8' && st.target === 8) {
-    st.game = { ...st.game, marked: pid };
-    emit('game');
-  }
   st.potOptions = null;
   if (opt.scratch) toast('Pots it, but the cue ball scratches');
   emit('target');
@@ -488,16 +487,13 @@ export function shoot() {
   if (!st.prediction) runSim();
   if (!st.prediction) return;
   if (st.verdict) return;
-  const g = live();
-  if (g && g.rules === '8' && !g.breakShot && !g.marked && legalFirst(g, st.balls).label === 'the 8') {
-    toast('Mark a pocket for the 8: double-tap the 8, then pick a pocket');
-    return;
-  }
   const blk = st.cueBlock;
   if (blk?.blockedBy != null) {
     toast(cueBlockedMsg(blk.blockedBy, blk.minElevDeg));
     return;
   }
+  // the 8's call is the pocket being shot at (judged in finishShot)
+  if (live()) st.game = called(st.game!);
   H.touch(hist, snapshot()); // keep edits made since the last shot
   st.lastShot = { tableKey: st.settings.tableKey, balls: st.balls.map((b) => ({ ...b })), shot: { ...st.shot }, result: st.prediction! };
   st.phase = 'animating';
