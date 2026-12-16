@@ -21,7 +21,7 @@ Target: web first, then iOS via Capacitor. See README.md for features/roadmap.
     phone. Its height always equals the table's.
   - Panel sizes in CSS are `calc(N px * var(--k, 1))`.
   - On a fine pointer, `fitPage` picks the page mode and scale:
-    - portrait (`body.portrait`: upright table, wrapped top bar) when height > 1.2 × width;
+    - portrait (`body.portrait`: upright table, a one-line icon-only top bar, about 550 px) when height > 1.2 × width;
     - below the floor (980 × 590 landscape, 560 × 820 portrait) `body.scaled` lays the page out at the floor and
       shrinks it with `transform: scale(--s)`.
   - Pointer and drawing code must measure with `getBoundingClientRect` (never `offsetWidth`/`clientWidth`), or it

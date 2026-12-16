@@ -1970,14 +1970,37 @@ body.scaled {
   transform: scale(var(--s));
   transform-origin: 0 0;
 }
-/* a tall window: upright table, the top bar on two rows, labels as icons */
+/* a tall window: upright table and a compact one-line top bar (icons only) */
 body.portrait .topbar {
-  flex-wrap: wrap;
-  row-gap: 6px;
+  flex-wrap: nowrap;
+  gap: 6px;
+  padding: 6px 8px;
+}
+body.portrait .topbar > * {
+  flex: none;
+}
+body.portrait .topbar > .spacer {
+  flex: 1 1 0;
+  min-width: 0;
+}
+body.portrait .brand {
+  font-size: 15px;
 }
 body.portrait .topbar button span {
   display: none;
 }
 body.portrait .topbar button i + span {
   margin: 0;
+}
+body.portrait .seg {
+  gap: 1px;
+}
+body.portrait .seg > button,
+body.portrait .seg > .dd > button,
+body.portrait .topbar > button {
+  padding: 5px 6px;
+}
+body.portrait .seg .seg-select {
+  max-width: 40px;
+  padding: 0 4px;
 }

@@ -49,7 +49,7 @@ Top bar: Aim · Move · Add · Remove · Lock | Reset · Undo · Redo | Next · 
 Right panel: Tip · Elevation · Power · **Shoot** · Fine aim. The table and the panel resize together with the
 browser window, and the panel is always exactly as tall as the table: its short edge on a laptop, its long edge on a
 phone. On a laptop or desktop:
-- a window taller than 1.2 × its width gets the upright table, as on a phone;
+- a window taller than 1.2 × its width gets the upright table, as on a phone, with a compact one-line top bar;
 - below 980 × 590 (upright: 560 × 820) the whole app scales down to fit, so it still works in a window about 1/8 the
   size of a full screen.
 
