@@ -36,7 +36,7 @@ All constants live in `params.ts` and are editable in the app
 (Physics panel) — real tables differ mainly in cloth speed, ball cleanliness
 (throw) and cushions, so calibration matters more than model choice.
 
-## App (v0.14)
+## App (v0.18)
 
 **Main screen**: the table plus a right-hand panel:
 - **Tip**: tap one of the 25 presets (centre plus 3 rings × 8 directions) or drag to any point. Double-tap to centre.
@@ -196,11 +196,12 @@ Keyboard: ←/→ aim (Shift ×10, Alt ÷10), Space shoot (again = skip), R rese
 
 ## Roadmap
 
-1. **Photo → scenario** (requirement d): detect table corners → homography to
-   table coordinates → detect balls → classify numbers by colour, with a manual
-   correction step. Options: on-device CV (OpenCV.js) or a vision-model API
-   behind a small backend.
-2. Guided calibration: shoot reference shots on your table and fit μr, ball-ball
+v0.18.0 is the laptop baseline: everything above works and is tuned for a laptop screen.
+
+1. **Phone views** (next): the layout, top bar, menus and controls on a phone held upright.
+2. **Photo → scenario**: done on-device (table from cloth and pockets, homography, balls, cue and 8 by colour,
+   table size, manual correction). Next: number the coloured balls, optional AI detection.
+3. Guided calibration: shoot reference shots on your table and fit μr, ball-ball
    friction and cushion parameters into a preset.
-3. iOS: wrap with Capacitor; camera input for (1). (The web app already uses the native share sheet.)
-4. Drill library + scoring, shot history.
+4. iOS: wrap with Capacitor; camera input for (2). (The web app already uses the native share sheet.)
+5. Drill library + scoring, shot history.
