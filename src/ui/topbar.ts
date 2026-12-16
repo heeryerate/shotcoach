@@ -46,7 +46,7 @@ export function initTopbar(openMenu: () => void) {
     C.toast(`Tap a ball to select it, then ${what}`);
   };
   const addSel = $<HTMLSelectElement>('addSel');
-  const narrow = window.matchMedia('(max-width: 640px)');
+  const narrow = window.matchMedia('(max-width: 640px) and (pointer: coarse)');
   addSel.addEventListener('change', () => {
     if (addSel.value) C.addBall(parseInt(addSel.value));
     addSel.value = '';
