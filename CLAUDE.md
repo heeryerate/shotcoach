@@ -27,6 +27,10 @@ Target: web first, then iOS via Capacitor. See README.md for features/roadmap.
   - Pointer and drawing code must measure with `getBoundingClientRect` (never `offsetWidth`/`clientWidth`), or it
     breaks when scaled.
   - A window resize emits `'viewport'`, which makes the panel canvases refit.
+  - Panel card values (`fitValue` in hud.ts) are sized for the widest value the card can show, never stacked, so
+    the header height and the pickers below never move as the value changes.
+  - The header above the table (`fitHead` in verdict.ts) falls back to the short labels
+    (`layoutLabel(true)`, `tableLabel(true)`, `statusLine(…, true)`), then hides the table chip, so the foul badge fits.
   - Every small-screen `@media` rule (and the `matchMedia` in topbar.ts) carries `and (pointer: coarse)`: keep it on
     new ones.
 - `src/state.ts` holds state, a topic event bus (`on`/`emit`) and localStorage keys. `src/controller.ts` owns the

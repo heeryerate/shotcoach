@@ -164,21 +164,24 @@ export function initHud() {
   unit.className = 'unit';
   unit.textContent = 'm/s';
   /**
-   * Keep a card's value on its label's line. A panel too narrow for it gives the value
-   * a smaller font, down to 72%; narrower still (a phone's slim panel), it goes under the label.
+   * Keep a card's value on its label's line, always at one size: the font is fitted to the
+   * widest value the card can show (`widest`), not the current one, so the header never
+   * changes height and the picker below it never moves as the value changes.
    */
-  function fitValue(o: HTMLElement) {
+  function fitValue(o: HTMLElement, widest: (string | Node)[][]) {
+    const now = [...o.childNodes];
     o.style.fontSize = '';
     const h = o.parentElement!;
-    h.classList.remove('stack');
     const label = h.querySelector('b');
     const cs = getComputedStyle(h);
     const avail = h.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - (label?.offsetWidth ?? 0) - (parseFloat(cs.columnGap) || 0);
-    const need = o.scrollWidth;
-    if (need <= avail) return;
-    const ratio = (avail * 0.97) / need;
-    if (ratio < 0.72) h.classList.add('stack');
-    else o.style.fontSize = `${parseFloat(getComputedStyle(o).fontSize) * ratio}px`;
+    let need = 0;
+    for (const w of widest) {
+      o.replaceChildren(...w.map((n) => (typeof n === 'string' ? n : n.cloneNode(true))));
+      need = Math.max(need, o.scrollWidth);
+    }
+    o.replaceChildren(...now);
+    if (need > avail && avail > 0) o.style.fontSize = `${parseFloat(getComputedStyle(o).fontSize) * ((avail * 0.97) / need)}px`;
   }
   function sync() {
     const s = st.shot;
@@ -190,7 +193,9 @@ export function initHud() {
     tipVal.textContent = s.tipX === 0 && s.tipY === 0 ? 'centre' : `${signed(s.tipX)} ${signed(s.tipY)}`;
     elevVal.textContent = `${s.elevDeg}°`;
     powVal.replaceChildren(`${s.speed.toFixed(1)} `, unit);
-    for (const o of [tipVal, elevVal, powVal]) fitValue(o);
+    fitValue(tipVal, [['centre'], ['−.88 −.88']]);
+    fitValue(elevVal, [['90°']]);
+    fitValue(powVal, [[`${C.speedMax().toFixed(1)} `, unit]]);
     powVal.title = speedLabel(s.speed);
     drawTip();
     drawElev();

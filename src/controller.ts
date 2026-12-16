@@ -330,7 +330,7 @@ export function restartGame() {
   requestSim();
 }
 
-export const gameStatus = () => (st.game ? statusLine(live() ? called(st.game) : st.game, st.balls) : '');
+export const gameStatus = (compact = false) => (st.game ? statusLine(live() ? called(st.game) : st.game, st.balls, compact) : '');
 
 /** Back-snooker coaching checks the stick at every elevation; elsewhere a shallow cue is taken as clearing. */
 function cueCheckMin(): number {
@@ -338,14 +338,31 @@ function cueCheckMin(): number {
   return info?.modes && st.gen.mode === 'backSnooker' && !st.layoutFrom ? 0 : CUE_CHECK_MIN_ELEV;
 }
 
-/** What is being played: layout set, plus its mode (2-/3-ball) or ball count (8-/9-ball random). */
-export function layoutLabel(): string {
+/** Short forms for the header above the table when the window is tight. */
+const COMPACT: Record<string, string> = {
+  '8-ball random': '8-ball rnd',
+  '9-ball random': '9-ball rnd',
+  'Shot & position': 'Position',
+  'Back snooker': 'Back snk',
+};
+
+/**
+ * What is being played: layout set, plus its mode (2-/3-ball) or ball count (8-/9-ball random).
+ * `compact` is the short form for a tight header ("9-ball rnd · 7").
+ */
+export function layoutLabel(compact = false): string {
   const info = GEN_SETS.find((s) => s.key === st.layoutSet);
-  if (!info) return 'Custom layout';
-  const parts = [info.name];
-  if (st.layoutFrom === 'image') return `${info.name} · from image`;
-  if (info.modes) parts.push(GEN_MODES.find((m) => m.key === st.gen.mode)?.name ?? '');
-  if (info.maxBalls) parts.push(st.gen.count === 'random' ? 'random count' : `${st.gen.count} ball${st.gen.count === 1 ? '' : 's'}`);
+  if (!info) return compact ? 'Custom' : 'Custom layout';
+  const short = (s: string) => (compact ? (COMPACT[s] ?? s) : s);
+  const parts = [short(info.name)];
+  if (st.layoutFrom === 'image') return `${short(info.name)} · ${compact ? 'img' : 'from image'}`;
+  if (info.modes) parts.push(short(GEN_MODES.find((m) => m.key === st.gen.mode)?.name ?? ''));
+  if (info.maxBalls)
+    parts.push(
+      st.gen.count === 'random'
+        ? compact ? 'rnd' : 'random count'
+        : compact ? String(st.gen.count) : `${st.gen.count} ball${st.gen.count === 1 ? '' : 's'}`,
+    );
   return parts.filter(Boolean).join(' · ');
 }
 
@@ -396,7 +413,14 @@ export function autoAim() {
 }
 
 /** Short table name for the header, e.g. "9 ft tournament". */
-export const tableLabel = () => (tableSpec(st.settings.tableKey)?.name ?? '').split(':')[0].replace(' (from picture)', '');
+/** The table in use: "9 ft tournament", or in `compact` form "9 ft" (a custom one: "70″×35″"). */
+export function tableLabel(compact = false): string {
+  const name = (tableSpec(st.settings.tableKey)?.name ?? '').split(':')[0].replace(' (from picture)', '');
+  if (!compact) return name;
+  const custom = name.match(/^Custom (\S+) × (\S+)$/);
+  if (custom) return `${custom[1]}×${custom[2]}`;
+  return name.replace(' tournament', '').replace(' bar box', '').replace(' home', ' H');
+}
 
 /** The notice after an illegal shot / game end: keep the result, or take the shot back. */
 export function resolveVerdict(choice: 'continue' | 'reset') {

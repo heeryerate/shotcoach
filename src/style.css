@@ -2030,10 +2030,6 @@ body.portrait .seg .seg-select {
   font-size: calc(11.5px * var(--k, 1));
   /* a panel too narrow for the value gives it a smaller font (fitValue in hud.ts) */
 }
-.panel .pcard header.stack {
-  flex-wrap: wrap;
-  row-gap: calc(3px * var(--k, 1));
-}
 .panel .pcard header output .unit {
   font-size: 0.78em;
   font-weight: 600;

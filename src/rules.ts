@@ -350,14 +350,16 @@ export function spotBalls(balls: BallPlacement[], ids: number[], table: Table, R
 }
 
 /** One-line status: what the shooter is on. */
-export function statusLine(game: GameState, balls: { id: number }[]): string {
+export function statusLine(game: GameState, balls: { id: number }[], compact = false): string {
+  // compact (a tight header): no "9-ball · ", which the layout chip already shows
+  const game_ = compact ? '' : `${game.rules}-ball · `;
   const who = game.players === 2 ? `P${game.turn} · ` : '';
-  if (game.over) return `${game.rules}-ball · ${game.players === 2 ? `P${game.over.winner} wins` : game.over.winner === 1 ? 'won' : 'lost'}`;
-  if (game.breakShot) return `${game.rules}-ball · ${who}break`;
-  if (game.rules === '9') return `9-ball · ${who}on the ${legalFirst(game, balls).ids[0] ?? '–'}`;
+  if (game.over) return `${game_}${game.players === 2 ? `P${game.over.winner} wins` : game.over.winner === 1 ? 'won' : 'lost'}`;
+  if (game.breakShot) return `${game_}${who}break`;
+  if (game.rules === '9') return `${game_}${who}on the ${legalFirst(game, balls).ids[0] ?? '–'}`;
   const g = game.groups[game.turn];
-  if (!g) return `8-ball · ${who}open table`;
+  if (!g) return `${game_}${who}open table`;
   const l = legalFirst(game, balls);
-  if (l.label === 'the 8') return `8-ball · ${who}on the 8${game.marked ? ` → ${pocketName(game.marked)}` : ' (mark a pocket)'}`;
-  return `8-ball · ${who}${g}`;
+  if (l.label === 'the 8') return `${game_}${who}on the 8${game.marked ? ` → ${pocketName(game.marked)}` : compact ? ' (mark)' : ' (mark a pocket)'}`;
+  return `${game_}${who}${g}`;
 }

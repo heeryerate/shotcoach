@@ -3,7 +3,7 @@ import { makeBall } from '../src/physics/ball';
 import { DEFAULT_PARAMS as P } from '../src/physics/params';
 import { simulate, type SimEvent, type SimResult } from '../src/physics/simulate';
 import { makeTable, type PocketId } from '../src/physics/table';
-import { callPocket, judgeShot, newGame, ruleSetFor, spotBalls, type GameState } from '../src/rules';
+import { callPocket, judgeShot, newGame, ruleSetFor, spotBalls, statusLine, type GameState } from '../src/rules';
 import { eightBallRack, nineBallRack } from '../src/scenario';
 
 const T = makeTable();
@@ -182,5 +182,19 @@ describe('8-ball call follows the shot', () => {
     const balls = [{ id: 0 }, { id: 8 }, { id: 12 }];
     expect(judgeShot(callPocket(solids, balls, null, 'TR'), res, opts).outcome).toBe('win');
     expect(judgeShot(callPocket(solids, balls, { target: 8, pocket: 'BL' }, 'TR'), res, opts).outcome).toBe('loss');
+  });
+});
+
+describe('status line', () => {
+  const balls = [0, 3, 5, 9].map((id) => ({ id }));
+  it('full and compact (a tight header: the layout chip already names the game)', () => {
+    expect(statusLine(nine(), balls)).toBe('9-ball · on the 3');
+    expect(statusLine(nine(), balls, true)).toBe('on the 3');
+    const two = { ...newGame('8', 2, false), turn: 2 as const };
+    expect(statusLine(two, balls)).toBe('8-ball · P2 · open table');
+    expect(statusLine(two, balls, true)).toBe('P2 · open table');
+    const on8 = eight({ groups: { 1: 'solids' } });
+    expect(statusLine(on8, [0, 8, 9].map((id) => ({ id })))).toBe('8-ball · on the 8 (mark a pocket)');
+    expect(statusLine(on8, [0, 8, 9].map((id) => ({ id })), true)).toBe('on the 8 (mark)');
   });
 });
