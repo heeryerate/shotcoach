@@ -32,7 +32,11 @@ Target: web first, then iOS via Capacitor. See README.md for features/roadmap.
 - `src/imageImport/` is pure and tested:
   - `homography.ts`: 4-point DLT;
   - `detect.ts`: pockets → corners (BL, BR, TR, TL), the focal length from the cloth homography so balls map on
-    the plane z = R, ball regions, and colour guesses (cue and 8 only);
+    the plane z = R, ball regions, and colour guesses (cue and 8 only). On a coloured cloth, shadows (the cloth's
+    RGB direction, darker) stay cloth, and bright cloth-hued pixels (reflections) are left out of a ball's colour.
+    Touching balls are split by distance-transform peaks (`splitCluster`), or by colour when one hides behind the
+    other (`splitByColour`). `mergeParts` only joins pieces that still fit one ball. When no ball passes the cue
+    test, the clearly whitest one becomes the cue;
   - `place.ts`: clamping, the 2R + 1e-4 separation, provisional numbers.
   - `size.ts`: the table size from the ball radius by area (`ImgBall.rArea`) against the mapped radius, and the
     aspect only when both vanishing points are finite (else 2:1). `suggestTable` picks a spec within 6%, else a

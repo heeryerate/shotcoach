@@ -38,6 +38,9 @@ export interface ImgBall {
   id: number | null;
   /** likely numbers by colour, best first */
   guesses: number[];
+  /** fractions of white and of (non-cloth) colour on the ball */
+  white?: number;
+  colour?: number;
 }
 
 export interface Detection {
@@ -56,9 +59,12 @@ const chromaAt = (d: RGBAImage['data'], i: number) => {
   return Math.max(r, g, b) - Math.min(r, g, b);
 };
 function hueAt(d: RGBAImage['data'], i: number): number {
-  const r = d[4 * i] / 255;
-  const g = d[4 * i + 1] / 255;
-  const b = d[4 * i + 2] / 255;
+  return hueOf(d[4 * i], d[4 * i + 1], d[4 * i + 2]);
+}
+function hueOf(r8: number, g8: number, b8: number): number {
+  const r = r8 / 255;
+  const g = g8 / 255;
+  const b = b8 / 255;
   const mx = Math.max(r, g, b);
   const c = mx - Math.min(r, g, b);
   if (c === 0) return 0;
@@ -333,7 +339,13 @@ export function findBalls(img: RGBAImage, map: TableMapping, table: Table, R: nu
   const cloth = [med(rs), med(gs), med(bs)];
   const clothLum = 0.299 * cloth[0] + 0.587 * cloth[1] + 0.114 * cloth[2];
 
-  // pixels that are clearly not cloth (shadows: darker cloth of the same tint, kept as cloth)
+  // pixels that are clearly not cloth. A shadow is the cloth colour, darker (same RGB direction): it stays cloth,
+  // so a ball's contact shadow does not make it taller, and touching balls do not join through their shadows.
+  const clothN = Math.hypot(cloth[0], cloth[1], cloth[2]) || 1;
+  // only a coloured cloth tells a shadow apart: on grey cloth every grey (a white ball's shaded side) looks alike
+  const clothCh = Math.max(...cloth) - Math.min(...cloth);
+  const shadowsKnown = clothCh > 40;
+  const clothHue = shadowsKnown ? hueOf(cloth[0], cloth[1], cloth[2]) : null;
   const mask = new Uint8Array(W * H);
   for (let y = y0; y <= y1; y++)
     for (let x = x0; x <= x1; x++) {
@@ -344,26 +356,53 @@ export function findBalls(img: RGBAImage, map: TableMapping, table: Table, R: nu
       const db = data[4 * i + 2] - cloth[2];
       const dl = lumAt(data, i) - clothLum;
       const tint = Math.hypot(dr - dl, dg - dl, db - dl); // colour change beyond brightness
-      if (tint > 28 || dl > 16 || dl < -22) mask[i] = 1;
+      if (!(tint > 28 || dl > 16 || dl < -22)) continue;
+      const r = data[4 * i];
+      const g = data[4 * i + 1];
+      const b = data[4 * i + 2];
+      const cos = (r * cloth[0] + g * cloth[1] + b * cloth[2]) / ((Math.hypot(r, g, b) || 1) * clothN);
+      const ratio = lumAt(data, i) / (clothLum || 1);
+      if (shadowsKnown && cos > 0.985 && ratio > 0.25 && ratio < 0.9) continue; // shadow
+      mask[i] = 1;
     }
   // close small gaps so a ball's lit top, body and number join into one region
   const closed = erode(dilate(mask, W, H), W, H);
   const out: ImgBall[] = [];
-  for (const c of mergeParts(components(closed, W, H, true, 6), map)) {
-    const w = c.x1 - c.x0 + 1;
-    const h = c.y1 - c.y0 + 1;
-    const rImg = w / 2;
-    const cx = (c.x0 + c.x1) / 2;
-    const cy = c.y0 + rImg; // from the top edge: the contact shadow sits below
-    const t = map.toTable([cx, cy]);
-    const expect = map.ballRadius(t);
-    if (!(expect > 1)) continue;
-    if (rImg < expect * 0.6 || rImg > expect * 1.6) continue;
-    if (h < w * 0.6 || h > w * 2.2) continue; // lines, diamonds (a contact shadow makes a ball taller)
-    if (c.n < Math.PI * rImg * rImg * 0.35) continue; // thin rings, text
-    const yMax = c.y0 + 2 * rImg;
-    const inBall = c.pixels.filter((i) => Math.floor(i / W) < yMax).length;
-    out.push({ x: cx, y: cy, r: rImg, rArea: Math.sqrt(inBall / Math.PI), ...classify(data, c) });
+  for (const region of mergeParts(components(closed, W, H, true, 6), map)) {
+    // touching balls make one region: split it at its distance-transform peaks
+    const rw = region.x1 - region.x0 + 1;
+    const rh = region.y1 - region.y0 + 1;
+    const r0 = map.ballRadius(map.toTable([(region.x0 + region.x1) / 2, region.y0 + Math.min(rw, rh) / 2]));
+    if (!(r0 > 1)) continue;
+    const cluster = rw > 2.6 * r0 || rh > 2.6 * r0 || region.n > 1.6 * Math.PI * r0 * r0;
+    let parts: { c: Comp; peak: Pt | null }[] = cluster ? splitCluster(region, r0, W) : [{ c: region, peak: null }];
+    // one ball partly hidden behind another (a low camera): a tall region whose top and bottom differ in colour
+    if (parts.length === 1 && rh > 1.3 * rw) parts = splitByColour(region, data, W) ?? parts;
+    for (const { c, peak } of parts) {
+      const w = c.x1 - c.x0 + 1;
+      const h = c.y1 - c.y0 + 1;
+      const rImg = peak ? Math.max(w / 2, Math.sqrt(c.n / Math.PI)) : w / 2;
+      const cx = peak ? peak[0] : (c.x0 + c.x1) / 2;
+      const cy = peak ? peak[1] : c.y0 + rImg; // from the top edge: what is left of a contact shadow sits below
+      const t = map.toTable([cx, cy]);
+      const expect = map.ballRadius(t);
+      if (!(expect > 1)) continue;
+      if (rImg < expect * 0.6 || rImg > expect * 1.6) continue;
+      if (h < w * 0.6 || h > w * 1.8) continue; // lines, diamonds
+      if (c.n < Math.PI * rImg * rImg * 0.35) continue; // thin rings, text
+      const yMax = cy + rImg;
+      const inBall = c.pixels.filter((i) => Math.floor(i / W) < yMax).length;
+      out.push({ x: cx, y: cy, r: rImg, rArea: Math.sqrt(inBall / Math.PI), ...classify(data, c, clothHue, clothLum) });
+    }
+  }
+  // no clear cue ball (a coloured cloth reflects on its shaded side): the clearly whitest plain ball
+  if (!out.some((b) => b.id === 0)) {
+    const byWhite = out.filter((b) => b.id == null).sort((a, b) => (b.white ?? 0) - (a.white ?? 0));
+    const [top, next] = byWhite;
+    if (top && (top.white ?? 0) >= 0.3 && (top.colour ?? 1) < 0.35 && (top.white ?? 0) - (next?.white ?? 0) > 0.1) {
+      top.id = 0;
+      top.guesses = [0, ...top.guesses.filter((g) => g !== 0)];
+    }
   }
   // one of each number: the most confident claim keeps it
   for (const id of [0, 8]) {
@@ -371,6 +410,122 @@ export function findBalls(img: RGBAImage, map: TableMapping, table: Table, R: nu
     claims.slice(1).forEach((b) => (b.id = null));
   }
   return out;
+}
+
+/**
+ * A tall region whose upper and lower parts are clearly different colours is
+ * two balls, the lower one (nearer the camera) in front. Split at the row where
+ * the colour changes; the far ball's centre is a radius below the top, the near
+ * one's a radius above the bottom.
+ */
+function splitByColour(c: Comp, data: RGBAImage['data'], W: number): { c: Comp; peak: Pt }[] | null {
+  const h = c.y1 - c.y0 + 1;
+  const w = c.x1 - c.x0 + 1;
+  const rows: number[][] = Array.from({ length: h }, () => [0, 0, 0, 0]);
+  for (const p of c.pixels) {
+    const row = rows[Math.floor(p / W) - c.y0];
+    row[0] += data[4 * p];
+    row[1] += data[4 * p + 1];
+    row[2] += data[4 * p + 2];
+    row[3]++;
+  }
+  const mean = (a: number, b: number) => {
+    const s = [0, 0, 0, 0];
+    for (let y = a; y < b; y++) for (let k = 0; k < 4; k++) s[k] += rows[y][k];
+    return s[3] ? [s[0] / s[3], s[1] / s[3], s[2] / s[3]] : null;
+  };
+  const third = Math.max(1, Math.floor(h / 3));
+  const top = mean(0, third);
+  const bot = mean(h - third, h);
+  if (!top || !bot || Math.hypot(top[0] - bot[0], top[1] - bot[1], top[2] - bot[2]) < 70) return null;
+  // the split row: where a row's colour turns closer to the bottom than to the top
+  let cut = Math.floor(h / 2);
+  for (let y = third; y < h - third; y++) {
+    const m = mean(y, y + 1);
+    if (m && Math.hypot(m[0] - bot[0], m[1] - bot[1], m[2] - bot[2]) < Math.hypot(m[0] - top[0], m[1] - top[1], m[2] - top[2])) {
+      cut = y;
+      break;
+    }
+  }
+  const part = (keep: (y: number) => boolean): Comp => {
+    const px = c.pixels.filter((p) => keep(Math.floor(p / W) - c.y0));
+    const ys = px.map((p) => Math.floor(p / W));
+    const xs = px.map((p) => p % W);
+    return { n: px.length, cx: c.cx, cy: c.cy, x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys), pixels: px };
+  };
+  const xm = (c.x0 + c.x1) / 2;
+  const far = part((y) => y < cut);
+  const near = part((y) => y >= cut);
+  if (far.n < 6 || near.n < 6) return null;
+  // the far ball keeps the full width for its shape checks; its visible part is only a cap
+  return [
+    { c: { ...far, x0: c.x0, x1: c.x1, y1: Math.max(far.y1, c.y0 + w - 1) }, peak: [xm, c.y0 + w / 2] },
+    { c: near, peak: [xm, c.y1 - w / 2] },
+  ];
+}
+
+/**
+ * Split a region of touching balls. A chamfer distance transform puts a peak
+ * near each ball's centre; peaks at least 1.5 r apart become the balls, and
+ * every pixel goes to its nearest peak (so each ball is classified on its own
+ * colours). Fewer than two peaks: the region is returned whole.
+ */
+function splitCluster(c: Comp, r: number, W: number): { c: Comp; peak: Pt | null }[] {
+  const bw = c.x1 - c.x0 + 3;
+  const bh = c.y1 - c.y0 + 3;
+  const BIG = 1e9;
+  const dt = new Float32Array(bw * bh);
+  for (const p of c.pixels) dt[(Math.floor(p / W) - c.y0 + 1) * bw + ((p % W) - c.x0 + 1)] = BIG;
+  // two passes, 3-4 chamfer (units of 1/3 pixel)
+  for (let y = 1; y < bh - 1; y++)
+    for (let x = 1; x < bw - 1; x++) {
+      const i = y * bw + x;
+      if (dt[i]) dt[i] = Math.min(dt[i], dt[i - 1] + 3, dt[i - bw] + 3, dt[i - bw - 1] + 4, dt[i - bw + 1] + 4);
+    }
+  for (let y = bh - 2; y >= 1; y--)
+    for (let x = bw - 2; x >= 1; x--) {
+      const i = y * bw + x;
+      if (dt[i]) dt[i] = Math.min(dt[i], dt[i + 1] + 3, dt[i + bw] + 3, dt[i + bw + 1] + 4, dt[i + bw - 1] + 4);
+    }
+  const cands: { x: number; y: number; d: number }[] = [];
+  for (let y = 1; y < bh - 1; y++)
+    for (let x = 1; x < bw - 1; x++) {
+      const i = y * bw + x;
+      const d = dt[i] / 3;
+      if (d < 0.55 * r) continue;
+      let peak = true;
+      for (let dy = -1; dy <= 1 && peak; dy++) for (let dx = -1; dx <= 1; dx++) if (dt[i + dy * bw + dx] > dt[i]) peak = false;
+      if (peak) cands.push({ x: x - 1 + c.x0, y: y - 1 + c.y0, d });
+    }
+  cands.sort((a, b) => b.d - a.d);
+  const maxK = Math.round(c.n / (Math.PI * r * r)) + 1;
+  const picked: Pt[] = [];
+  for (const q of cands) {
+    if (picked.length >= maxK) break;
+    if (picked.every((p) => Math.hypot(p[0] - q.x, p[1] - q.y) >= 1.5 * r)) picked.push([q.x, q.y]);
+  }
+  if (picked.length < 2) return [{ c, peak: null }];
+  const parts: Comp[] = picked.map(() => ({ n: 0, cx: 0, cy: 0, x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity, pixels: [] }));
+  for (const p of c.pixels) {
+    const x = p % W;
+    const y = Math.floor(p / W);
+    let k = 0;
+    let best = Infinity;
+    picked.forEach((q, j) => {
+      const d = (q[0] - x) ** 2 + (q[1] - y) ** 2;
+      if (d < best) [best, k] = [d, j];
+    });
+    const g = parts[k];
+    g.pixels.push(p);
+    g.cx += x;
+    g.cy += y;
+    g.n++;
+    g.x0 = Math.min(g.x0, x);
+    g.y0 = Math.min(g.y0, y);
+    g.x1 = Math.max(g.x1, x);
+    g.y1 = Math.max(g.y1, y);
+  }
+  return parts.map((g, j) => ({ c: { ...g, cx: g.cx / Math.max(1, g.n), cy: g.cy / Math.max(1, g.n) }, peak: picked[j] }));
 }
 
 /**
@@ -389,7 +544,8 @@ function mergeParts(comps: Comp[], map: TableMapping): Comp[] {
       const overlapX = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0);
       const gapY = Math.max(a.y0, b.y0) - Math.min(a.y1, b.y1);
       const union = { w: Math.max(a.x1, b.x1) - Math.min(a.x0, b.x0) + 1, h: Math.max(a.y1, b.y1) - Math.min(a.y0, b.y0) + 1 };
-      if (overlapX > 0.5 * Math.min(a.x1 - a.x0 + 1, b.x1 - b.x0 + 1) && gapY <= r * 0.6 && union.w <= r * 2.6 && union.h <= r * 3.2)
+      // only pieces that still fit one ball: two balls are never glued together here
+      if (overlapX > 0.5 * Math.min(a.x1 - a.x0 + 1, b.x1 - b.x0 + 1) && gapY <= r * 0.6 && union.w <= r * 2.4 && union.h <= r * 2.4)
         parent[find(j)] = find(i);
     }
   const groups = new Map<number, Comp>();
@@ -431,34 +587,46 @@ function erode(m: Uint8Array, W: number, H: number): Uint8Array {
   return o;
 }
 
-function classify(data: RGBAImage['data'], c: Comp): { id: number | null; guesses: number[] } {
+type Classified = { id: number | null; guesses: number[]; white: number; colour: number };
+function classify(data: RGBAImage['data'], c: Comp, clothHue: number | null = null, clothLum = 0): Classified {
   let white = 0;
   let dark = 0;
   let coloured = 0;
+  let clothHued = 0; // coloured, but the cloth's hue (a dark reflection on the 8, or a stripe of that hue)
   let hx = 0;
   let hy = 0;
+  let n = 0;
   for (const p of c.pixels) {
     const l = lumAt(data, p);
     const ch = chromaAt(data, p);
+    // the cloth reflected on the ball, or blended at its edge, is not the ball's colour: it is cloth-hued and at
+    // least about as bright as the cloth (a ball's own colour of a similar hue, a blue stripe, is darker and deeper)
+    if (clothHue != null && ch > 25 && l >= 0.85 * clothLum) {
+      const dh = Math.abs(((hueAt(data, p) - clothHue + 540) % 360) - 180);
+      if (dh < 30) continue;
+    }
+    n++;
     if (l > 175 && ch < 40) white++;
     else if (l < 45) dark++;
     else if (ch > 45) {
       coloured++;
+      if (clothHue != null && Math.abs(((hueAt(data, p) - clothHue + 540) % 360) - 180) < 30) clothHued++;
       const h = (hueAt(data, p) * Math.PI) / 180;
       hx += Math.cos(h);
       hy += Math.sin(h);
     }
   }
-  const n = c.pixels.length;
-  if (!n) return { id: null, guesses: colourGuesses(null, false, false) };
+  if (!n) return { id: null, guesses: colourGuesses(null, false, false), white: 0, colour: 0 };
   const fw = white / n;
   const fd = dark / n;
   const fc = coloured / n;
   const hue = coloured ? ((Math.atan2(hy, hx) * 180) / Math.PI + 360) % 360 : null;
   const striped = fw > 0.25 && fc > 0.15;
-  if (fc < 0.08 && fd < 0.25 && fw > 0.2) return { id: 0, guesses: [0, ...colourGuesses(null, false, false)] };
-  if (fd > 0.45 && fc < 0.12) return { id: 8, guesses: colourGuesses(null, false, true) };
-  return { id: null, guesses: colourGuesses(hue, striped, fd > 0.3) };
+  const f = { white: fw, colour: fc };
+  if (fc < 0.08 && fd < 0.25 && fw > 0.2) return { id: 0, guesses: [0, ...colourGuesses(null, false, false)], ...f };
+  // the 8: mostly black; on a coloured cloth its dark side reflects the cloth, so cloth-hued colour does not count
+  if ((fd > 0.45 && fc < 0.12) || (fd > 0.5 && (coloured - clothHued) / n < 0.12)) return { id: 8, guesses: colourGuesses(null, false, true), ...f };
+  return { id: null, guesses: colourGuesses(hue, striped, fd > 0.3), ...f };
 }
 
 /** Full detection: corners from the pockets (or a default quad), then the balls. */

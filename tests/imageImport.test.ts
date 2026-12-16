@@ -66,7 +66,7 @@ function camera(W: number, H: number, T = TBL, skew = 0) {
   return { project, f };
 }
 
-function render(balls: { id: number; x: number; y: number; rgb: V3 }[], T = TBL, skew = 0) {
+function render(balls: { id: number; x: number; y: number; rgb: V3 }[], T = TBL, skew = 0, opts: { cloth?: V3; shadows?: boolean } = {}) {
   const W = 800;
   const H = 600;
   const cam = camera(W, H, T, skew);
@@ -85,7 +85,12 @@ function render(balls: { id: number; x: number; y: number; rgb: V3 }[], T = TBL,
     for (let x = 0; x < W; x++) {
       const [X, Y] = applyH(toWorld, [x, y]);
       let c: V3 = [70, 110, 60]; // floor / background
-      if (X > -rim && X < T.L + rim && Y > -rim && Y < T.W + rim) c = [165, 165, 168];
+      if (X > -rim && X < T.L + rim && Y > -rim && Y < T.W + rim) {
+        const cloth = opts.cloth ?? [165, 165, 168];
+        c = cloth;
+        // contact shadow: the cloth colour, darker, under and just behind each ball
+        if (opts.shadows && balls.some((b) => Math.hypot(X - b.x - 0.3 * R, Y - b.y) < 1.15 * R)) c = cloth.map((v) => v * 0.5) as V3;
+      }
       for (const p of T.pockets) if (Math.hypot(X - p.center.x, Y - p.center.y) < 0.055) c = [10, 10, 12];
       data.set([...c, 255], 4 * (y * W + x));
     }
@@ -211,5 +216,46 @@ describe('table size from the picture', () => {
     expect(customTableKey(81.2 * 0.0254, 40.6 * 0.0254)).toBe('custom:81x40.5');
     expect(tableSpec('custom:abc')).toBeUndefined();
     expect(tableSpec('9ft')).toBe(TABLE_SPECS['9ft']);
+  });
+});
+
+describe('touching balls', () => {
+  const BLUE: V3 = [10, 160, 225];
+  const gap = 2 * R + 1e-4;
+  const scenes: [string, number, number][] = [
+    ['one behind the other', gap, 0],
+    ['side by side', 0, gap],
+    ['diagonal', gap / Math.SQRT2, gap / Math.SQRT2],
+  ];
+  for (const [name, dx, dy] of scenes)
+    it(`${name}: two balls, on blue cloth with shadows`, () => {
+      const truth = [
+        { id: 0, x: 0.5, y: 0.9, rgb: [235, 235, 230] as V3 },
+        { id: 9, x: 1.3, y: 0.55, rgb: [235, 190, 20] as V3 },
+        { id: 8, x: 1.3 + dx, y: 0.55 + dy, rgb: [15, 15, 18] as V3 },
+      ];
+      const { img } = render(truth, T, 0, { cloth: BLUE, shadows: true });
+      const d = detect(img, T, R);
+      expect(d.found).toBe(true);
+      const map = tableMapping(d.corners, T, R, img.width, img.height)!;
+      expect(d.balls.length).toBe(3);
+      for (const t of truth) {
+        const hit = d.balls
+          .map((b) => ({ b, w: map.toTable([b.x, b.y]) }))
+          .sort((p, q) => Math.hypot(p.w[0] - t.x, p.w[1] - t.y) - Math.hypot(q.w[0] - t.x, q.w[1] - t.y))[0];
+        expect(Math.hypot(hit.w[0] - t.x, hit.w[1] - t.y)).toBeLessThan(0.015);
+        expect(hit.b.id).toBe(t.id === 9 ? null : t.id);
+      }
+    });
+  it('a lone ball with its shadow on blue cloth is one ball, sized right', () => {
+    const truth = [
+      { id: 0, x: 0.8, y: 0.6, rgb: [235, 235, 230] as V3 },
+      { id: 3, x: 1.6, y: 0.4, rgb: [200, 30, 30] as V3 },
+    ];
+    const { img } = render(truth, T, 0, { cloth: BLUE, shadows: true });
+    const d = detect(img, T, R);
+    expect(d.balls.length).toBe(2);
+    const est = estimateSize(d.balls, d.corners, T, R, img.width, img.height)!;
+    expect(suggestTable(est).key).toBe('9ft');
   });
 });
