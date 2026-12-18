@@ -43,7 +43,8 @@ All constants live in `params.ts` and are editable in the app
   The picker is zoomed: its edge is the miscue limit (0.6 R).
 - **Cue elevation** from 0 to 90°. When it is above 0, only the upper half and sides can be struck (jump / massé).
 - **Power** bar: 0.2–5 m/s (default 2.5). On an 8-/9-ball break it is 0.2–11 m/s (default 9).
-- **Fine-aim** jog strip.
+- **Fine-aim** jog strip, dragged sideways (0.01° per pixel). On a phone it is an upright bar like Power, dragged up
+  (counterclockwise) or down.
 
 Top bar: Aim · Move · Add · Remove · Lock | Reset · Undo · Redo | Next · Replay | Import · Export · ☰.
 Right panel: Tip · Elevation · Power · **Shoot** · Fine aim. The table and the panel resize together with the
@@ -112,9 +113,11 @@ or any new layout) starts from the same stroke: centre tip, level cue, default p
 **Rules (APA/CPA 8-ball & 9-ball, `references/8-9-ball-Rules.pdf`)**: every shot is judged. 8-ball layouts use
 8-ball rules; 9-ball, 2-ball and 3-ball layouts use rotation (hit the lowest ball first). The header above the table shows
 the game state (open table / your group / on the 8 / on the 3), and in Aim mode a red badge in the header warns when the predicted
-shot would foul. After a foul, an illegal break or the end of a game, a notice lists what happened with the rule
-numbers. **Continue** applies the penalty (ball in hand in Move mode, a fouled 9 spotted, rerack, new rack);
-**Reset** undoes the shot. The rules checked:
+shot would foul. After a foul, an illegal break or the end of a game, the balls stay where they stopped and a highlighted
+notice on the header line says what happened; nothing pops up and play can go on at once. The notice stays until you tap
+it, shoot, go back to Aim, undo or load another layout. Ball in hand is highlighted too, and switches to Move with the
+cue ball selected (a fouled 9 is spotted). An illegal break is played on from where it stopped. **Undo** takes back the
+shot and its penalty together; **Next** deals a new rack. The rules checked:
 - scratch or cue ball off the table; cue ball hits nothing; wrong ball first; no rail after contact;
 - optionally, jumping over a ball;
 - breaks: head ball first, four balls to a rail or a pot, no rail first;

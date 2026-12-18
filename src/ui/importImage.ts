@@ -5,7 +5,7 @@
  * and Apply puts the layout on our table. Nothing is uploaded.
  */
 import { DETECT_SIDE, shrink } from '../imageImport/scale';
-import { placeMenu } from './topbar';
+import { closeMenus, placeMenu } from './topbar';
 import * as C from '../controller';
 import { applyH, type Pt } from '../imageImport/homography';
 import { colourGuesses, detect, tableMapping, type ImgBall, type RGBAImage, type TableMapping } from '../imageImport/detect';
@@ -57,7 +57,7 @@ export function initImageImport() {
   $('importBtn').addEventListener('click', (e) => {
     e.stopPropagation();
     menu.hidden = !menu.hidden;
-    $('exportMenu').hidden = true;
+    closeMenus(menu);
     placeMenu(menu);
     if (!menu.hidden) {
       link.value = '';

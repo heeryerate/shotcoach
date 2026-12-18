@@ -309,7 +309,7 @@ function previewFoul(): string | null {
   if (!g0 || !st.prediction) return null;
   const g = called(g0);
   const v = judgeShot(g, st.prediction, judgeOpts());
-  // a few words; the full rule text is in the notice after the shot
+  // a few words; the notice after the shot has the full text
   if (v.illegalBreak) return v.brief ?? 'Illegal break';
   if (v.outcome === 'loss') return `Loses · ${v.brief ?? v.reason}`;
   return v.fouls[0] ? `Foul · ${v.fouls[0].short}` : null;
@@ -319,7 +319,7 @@ function previewFoul(): string | null {
 function startGame(breakShot: boolean) {
   const rules = ruleSetFor(st.layoutSet, st.settings.rules, st.balls);
   st.game = rules ? newGame(rules, st.settings.players, breakShot) : null;
-  st.verdict = null;
+  endVerdict();
   emit('game');
 }
 
@@ -422,49 +422,18 @@ export function tableLabel(compact = false): string {
   return name.replace(' tournament', '').replace(' bar box', '').replace(' home', ' H');
 }
 
-/** The notice after an illegal shot / game end: keep the result, or take the shot back. */
-export function resolveVerdict(choice: 'continue' | 'reset') {
-  const v = st.verdict;
-  if (!v) return;
+/** Close the notice about the last shot (foul, ball in hand, game over). */
+export function dismissVerdict() {
+  if (!st.verdict) return;
   st.verdict = null;
   emit('verdict');
-  if (choice === 'reset') return undo();
-  if (v.illegalBreak) {
-    const scratch = v.reason.includes('scratch');
-    if (isBreakSet(st.layoutSet)) runGenerator({ set: st.layoutSet! });
-    else resetToStart();
-    if (scratch && st.game && st.game.players === 2) st.game = { ...st.game, turn: st.game.turn === 1 ? 2 : 1 };
-    toast(scratch && st.settings.players === 2 ? 'Rerack: the other player breaks' : 'Rerack: break again');
-    emit('game');
-    return;
-  }
-  if (v.outcome === 'win' || v.outcome === 'loss') {
-    if (st.layoutSet) return runGenerator({ set: st.layoutSet });
-    st.game = v.next;
-    H.replaceTop(hist, snapshot());
-    emit('game');
-    return;
-  }
-  // foul: spot balls, ball in hand for the incoming player
-  st.balls = spotBalls(st.balls, v.spot, st.table, R());
-  if (v.ballInHand) {
-    let cue = st.balls.find((b) => b.id === 0);
-    if (!cue) {
-      cue = { id: 0, ...headSpot(st.table) };
-      st.balls.push(cue);
-      settle(cue);
-    }
-    st.selected = 0;
-    setMode('edit');
-    toast(`Ball in hand${v.next.players === 2 ? ` for P${v.next.turn}` : ''}: drag the cue ball, then Aim`);
-  }
-  st.game = v.next;
-  autoAim();
-  H.replaceTop(hist, snapshot());
-  emit('layout');
-  emit('game');
-  emit('history');
-  requestSim();
+}
+
+/** The ball in hand is played, or taken back: close the notice, and leave the Move mode it switched to. */
+function endVerdict() {
+  const placing = st.verdict?.ballInHand && st.mode === 'edit';
+  dismissVerdict();
+  if (placing) setMode('aim');
 }
 
 // ---------------- shot ----------------
@@ -613,7 +582,6 @@ export function shoot() {
   if (st.phase === 'animating') return finishShot(); // second press: skip to the end
   if (!st.prediction) runSim();
   if (!st.prediction) return;
-  if (st.verdict) return;
   const blk = st.cueBlock;
   if (blk?.blockedBy != null) {
     toast(cueBlockedMsg(blk.blockedBy, blk.minElevDeg));
@@ -621,6 +589,7 @@ export function shoot() {
   }
   // the 8's call is the pocket being shot at (judged in finishShot)
   if (live()) st.game = called(st.game!);
+  endVerdict();
   H.touch(hist, snapshot()); // keep edits made since the last shot
   st.lastShot = { tableKey: st.settings.tableKey, balls: st.balls.map((b) => ({ ...b })), shot: { ...st.shot }, result: st.prediction! };
   st.phase = 'animating';
@@ -710,23 +679,22 @@ function finishShot() {
   if (!p || st.phase !== 'animating') return;
   const locked = new Set(st.balls.filter((b) => b.locked).map((b) => b.id));
   const balls: BallPlacement[] = [];
-  let scratch = false;
   for (const f of p.final) {
-    if (f.state === 'pocketed') {
-      if (f.id === 0) scratch = true;
-      continue;
-    }
+    if (f.state === 'pocketed') continue;
     balls.push(locked.has(f.id) ? { id: f.id, x: f.x, y: f.y, locked: true } : { id: f.id, x: f.x, y: f.y });
   }
   st.balls = balls;
+  const scratch = !balls.some((b) => b.id === 0);
   const g = live();
   const v: Verdict | null = g ? judgeShot(g, p, judgeOpts()) : null;
   const clean = v && !v.illegalBreak && v.fouls.length === 0 && (v.outcome === 'continue' || v.outcome === 'turnOver');
-  if (v && clean) {
-    // legal shot: balls off the table go back on the foot spot, the game moves on
+  const over = !!v?.next.over;
+  if (v) {
+    // the table stays as it is: balls off the table (or a fouled 9) go back on the foot spot, and the game moves on.
+    // All of it is one undo step with the shot.
     if (v.spot.length) {
       st.balls = spotBalls(st.balls, v.spot, st.table, R());
-      toast(`Back on the foot spot: ${v.spot.map((id) => (id === BLOCKER_ID ? 'B' : id)).join(', ')}`);
+      if (clean) toast(`Back on the foot spot: ${v.spot.map((id) => (id === BLOCKER_ID ? 'B' : id)).join(', ')}`);
     }
     st.game = v.next;
   }
@@ -735,14 +703,15 @@ function finishShot() {
     st.balls.push(cue);
     settle(cue);
   }
-  st.selected = scratch ? 0 : null;
+  const inHand = v ? v.ballInHand : scratch;
+  st.selected = inHand ? 0 : null;
   st.target = null;
   st.potOptions = null;
   st.potLock = null;
   st.phase = 'setup';
   // fresh stroke for the next shot: centre tip, level cue, default power (aim kept)
   st.shot = { ...st.shot, ...freshStroke(false) };
-  if (!(v && !clean)) autoAim(); // a foul waits for the notice: Continue aims, Reset undoes
+  if (!over) autoAim();
   H.commit(hist, snapshot());
   emit('shot');
   emit('phase');
@@ -751,8 +720,10 @@ function finishShot() {
   emit('history');
   emit('game');
   if (v && !clean) {
-    st.verdict = v; // the notice decides: Continue (apply the penalty) or Reset (undo the shot)
+    st.verdict = v; // shown in the header until it is closed or play goes on
+    hideToast(); // an older message must not cover it
     emit('verdict');
+    if (inHand) setMode('edit');
   } else if (scratch) {
     setMode('edit');
     toast('Scratch: ball in hand');
@@ -785,9 +756,8 @@ function restore(s: H.Snapshot) {
   st.balls = s.balls;
   st.shot = s.shot;
   st.game = s.game ?? null;
-  st.verdict = null;
+  endVerdict();
   emit('game');
-  emit('verdict');
   st.selected = null;
   st.target = null;
   st.potOptions = null;
@@ -906,6 +876,7 @@ export function toggleLock(id = st.selected) {
 
 export function setMode(m: 'aim' | 'edit') {
   st.mode = m;
+  if (m === 'aim') dismissVerdict();
   if (canvas) canvas.style.cursor = m === 'aim' ? 'crosshair' : 'grab';
   emit('mode');
   requestDraw();
@@ -1059,6 +1030,10 @@ export function toast(msg: string) {
   toastEl.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => toastEl!.classList.remove('show'), 3500);
+}
+function hideToast() {
+  clearTimeout(toastTimer);
+  toastEl?.classList.remove('show');
 }
 
 // ---------------- pointer on the table ----------------

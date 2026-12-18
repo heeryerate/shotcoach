@@ -20,6 +20,8 @@ export function initMenu() {
     }
   };
   const open = () => {
+    // on a phone the menu is a card that hangs under the top bar (style.css)
+    drawer.style.setProperty('--bar-b', `${Math.round(document.querySelector('.topbar')!.getBoundingClientRect().bottom)}px`);
     drawer.classList.add('open');
     drawer.setAttribute('aria-hidden', 'false');
     backdrop.hidden = false;

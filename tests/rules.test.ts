@@ -3,7 +3,7 @@ import { makeBall } from '../src/physics/ball';
 import { DEFAULT_PARAMS as P } from '../src/physics/params';
 import { simulate, type SimEvent, type SimResult } from '../src/physics/simulate';
 import { makeTable, type PocketId } from '../src/physics/table';
-import { callPocket, judgeShot, newGame, ruleSetFor, spotBalls, statusLine, type GameState } from '../src/rules';
+import { callPocket, judgeShot, newGame, noticeFor, ruleSetFor, spotBalls, statusLine, type GameState } from '../src/rules';
 import { eightBallRack, nineBallRack } from '../src/scenario';
 
 const T = makeTable();
@@ -28,7 +28,7 @@ describe('9-ball rules', () => {
   it('hitting a higher ball first is a foul (9.9b)', () => {
     const v = judgeShot(nine(), fake([0, 1, 3], [hit(0, 3), rail(3)]), opts);
     expect(v.fouls.map((f) => f.code)).toEqual(['wrongFirst']);
-    expect(v.fouls[0].short).toBe('hits 3 first'); // the badge's few words; the notice keeps the full text
+    expect(v.fouls[0].short).toBe('hits 3 first'); // the badge's few words; the notice has the full text where it fits
     expect(v.fouls[0].text).toContain('the 1 is the lowest ball');
     expect(v.ballInHand).toBe(true);
   });
@@ -196,5 +196,51 @@ describe('status line', () => {
     const on8 = eight({ groups: { 1: 'solids' } });
     expect(statusLine(on8, [0, 8, 9].map((id) => ({ id })))).toBe('8-ball · on the 8 (mark a pocket)');
     expect(statusLine(on8, [0, 8, 9].map((id) => ({ id })), true)).toBe('on the 8 (mark)');
+  });
+});
+
+describe('playing on after an illegal break', () => {
+  // the 1 is the head ball; nothing reaches a rail
+  const brk = (game: GameState, extra: Partial<SimEvent>[]) => judgeShot(game, fake([0, 1, 2, 3, 8, 9], [hit(0, 1), ...extra]), opts);
+
+  it('the next shot is an ordinary one, and the turn passes', () => {
+    const v = brk(newGame('9', 2, true), []);
+    expect(v.illegalBreak).toBe(true);
+    expect(v.next).toMatchObject({ breakShot: false, turn: 2, over: null });
+    expect(v.ballInHand).toBe(false);
+  });
+
+  it('a scratch gives ball in hand', () => {
+    expect(brk(newGame('9', 2, true), [pot(0)])).toMatchObject({ illegalBreak: true, ballInHand: true, next: { turn: 2 } });
+  });
+
+  it('a 9 (or an 8 in 8-ball) that went down is spotted', () => {
+    const wrong = (rules: '8' | '9', id: number) => judgeShot(newGame(rules, 1, true), fake([0, 1, 2, 3, 8, 9], [hit(0, 9), pot(id)]), opts);
+    expect(wrong('9', 9)).toMatchObject({ illegalBreak: true, spot: [9] });
+    expect(wrong('8', 8)).toMatchObject({ illegalBreak: true, spot: [8] });
+    expect(wrong('9', 3).spot).toEqual([]);
+  });
+});
+
+describe('the notice after a shot', () => {
+  const scratch = (players: 1 | 2) => judgeShot(newGame('9', players, false), fake([0, 1, 9], [hit(0, 1), rail(1), pot(0)]), opts);
+
+  it('a foul and the ball in hand, with the rule number in the title', () => {
+    expect(noticeFor(scratch(1)).parts).toEqual([
+      { text: '⚠ Foul · Scratch: the cue ball was pocketed', tone: 'foul' },
+      { text: 'Ball in hand', tone: 'hand' },
+    ]);
+    expect(noticeFor(scratch(2), true).parts.map((p) => p.text)).toEqual(['⚠ Foul · scratch', 'Ball in hand · P2']);
+    expect(noticeFor(scratch(1)).title).toContain('APA 9.9a');
+  });
+
+  it('a game won and lost', () => {
+    const win = judgeShot(nine(), fake([0, 9], [hit(0, 9), pot(9)]), opts);
+    expect(noticeFor(win).parts[0]).toEqual({ text: 'You win', tone: 'win' });
+    const loss = judgeShot({ ...eight(), players: 2 }, fake([0, 1, 8], [hit(0, 1), pot(8)]), opts);
+    expect(noticeFor(loss, true).parts).toEqual([
+      { text: 'P2 wins', tone: 'loss' },
+      { text: '8 down early', tone: 'plain' },
+    ]);
   });
 });

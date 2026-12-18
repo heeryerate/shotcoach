@@ -43,11 +43,6 @@ export function commit(h: History, s: Snapshot): void {
   h.index = h.states.length - 1;
 }
 
-/** Replace the latest state (a shot's result amended by its penalty), keeping the undo point before it. */
-export function replaceTop(h: History, s: Snapshot): void {
-  h.states[h.index] = copy(s);
-}
-
 export const canUndo = (h: History) => h.index > 0;
 export const canRedo = (h: History) => h.index < h.states.length - 1;
 

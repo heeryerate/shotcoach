@@ -51,6 +51,23 @@ export function initTopbar(openMenu: () => void) {
     if (addSel.value) C.addBall(parseInt(addSel.value));
     addSel.value = '';
   });
+  // phones: a small grid of balls instead of the system's large picker
+  const addMenu = $('addMenu');
+  $('addBtn').addEventListener('click', (e) => {
+    e.stopPropagation();
+    const open = addMenu.hidden;
+    closeMenus();
+    addMenu.hidden = !open;
+    placeMenu(addMenu);
+  });
+  addMenu.addEventListener('click', (e) => {
+    e.stopPropagation(); // a tap between the balls keeps the grid open
+    const id = (e.target as HTMLElement).closest<HTMLElement>('[data-ball]')?.dataset.ball;
+    if (id == null) return;
+    addMenu.hidden = true;
+    C.addBall(parseInt(id));
+  });
+  document.addEventListener('click', () => (addMenu.hidden = true));
   $('removeBtn').addEventListener('click', () => {
     const b = subject();
     if (b) C.removeSelected(b.id);
@@ -72,6 +89,10 @@ export function initTopbar(openMenu: () => void) {
         .filter((i) => !present.has(i))
         .map((i) => `<option value="${i}">${i === 0 ? 'cue ball' : i === 16 ? 'B ball (blocker)' : `${i}-ball`}</option>`)
         .join('');
+    addMenu.innerHTML = Array.from({ length: 17 }, (_, i) => {
+      const name = i === 0 ? 'Cue ball' : i === 16 ? 'B ball (blocker)' : `${i}-ball`;
+      return `<button data-ball="${i}" title="${name}" aria-label="${name}"${present.has(i) ? ' disabled' : ''}>${i === 0 ? 'Cue' : i === 16 ? 'B' : i}</button>`;
+    }).join('');
     const sel = subject();
     $('removeBtn').classList.toggle('dim', !sel);
     $('lockBtn').classList.toggle('dim', !sel);
@@ -87,6 +108,11 @@ export function initTopbar(openMenu: () => void) {
   initExport();
 }
 
+/** Close every top-bar drop-down, except the one given. */
+export function closeMenus(except?: HTMLElement) {
+  for (const m of document.querySelectorAll<HTMLElement>('.topbar .dd-menu')) if (m !== except) m.hidden = true;
+}
+
 /** A drop-down hangs right-aligned under its button; flip it to left-aligned when that would run off the screen. */
 export function placeMenu(menu: HTMLElement) {
   menu.classList.remove('dd-left');
@@ -100,7 +126,7 @@ function initExport() {
   btn.addEventListener('click', (e) => {
     e.stopPropagation();
     menu.hidden = !menu.hidden;
-    $('importMenu').hidden = true;
+    closeMenus(menu);
     placeMenu(menu);
     if (!menu.hidden) $('exportWhat').textContent = C.exportSource().latest ? 'Latest shot: tap Replay to preview it' : 'Current set-up (no shot played yet)';
   });

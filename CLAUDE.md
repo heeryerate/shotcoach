@@ -31,6 +31,11 @@ Target: web first, then iOS via Capacitor. See README.md for features/roadmap.
     the header height and the pickers below never move as the value changes.
   - The header above the table (`fitHead` in verdict.ts) falls back to the short labels
     (`layoutLabel(true)`, `tableLabel(true)`, `statusLine(…, true)`), then hides the table chip, so the foul badge fits.
+  - Phones (the v0.18.11 block at the end of style.css): fine aim is an upright bar (the jog code in hud.ts picks its
+    drag axis from the bar's shape), the menu is a card under the top bar (`--bar-b`, set in menu.ts), and "add a
+    ball" is the `#addMenu` grid instead of the `#addSel` select.
+  - Text is not selectable on purpose (`user-select: none` on body, so a long press opens no iOS menu); `input` and
+    `textarea` opt back in.
   - Every small-screen `@media` rule (and the `matchMedia` in topbar.ts) carries `and (pointer: coarse)`: keep it on
     new ones.
 - `src/state.ts` holds state, a topic event bus (`on`/`emit`) and localStorage keys. `src/controller.ts` owns the
@@ -89,7 +94,7 @@ Target: web first, then iOS via Capacitor. See README.md for features/roadmap.
   and `setIds` picks the ball subset for 8-/9-ball random.
 - `src/tip.ts`: tip presets, snapping and clamping. An elevated cue (elevDeg > 0) forces tipY ≥ 0, enforced in `setShot`.
 - Auto-aim (`autoAim` in the controller, `st.settings.autoAim`) targets `lowestLegal(game, balls)` from `rules.ts`.
-  It runs after a shot (not after a foul until Continue), after import, and on generator deals, except breaks and
+  It runs after a shot (fouls too, not after a game end), after import, and on generator deals, except breaks and
   hidden-target modes. It never runs on undo/redo.
 - Pot lock (`st.potLock`): after the user picks a target and pocket, stroke changes re-solve the aim in `runSim` when
   `keepPotLine` is on. Manual aim (`aimManually`) releases it.
@@ -101,7 +106,9 @@ Target: web first, then iOS via Capacitor. See README.md for features/roadmap.
   The 8's call is never stored by auto-aim or a pocket tap: `callPocket` (rules.ts) makes it the locked pot line's
   pocket, else the pocket the prediction sends the 8 into. The preview, the header and `shoot()` all use it, so
   aiming elsewhere changes the call.
-  `finishShot` judges the shot; a foul or game end sets `st.verdict`, and the user's choice goes to `resolveVerdict`.
+  `finishShot` judges the shot and applies the result at once (spotting, turn, ball in hand → Move mode), in one history
+  step with the shot. A foul, illegal break or game end also sets `st.verdict`, which is display only: the `#notice` on
+  the header line (`noticeFor` in rules.ts), never a dialog and never blocking a shot.
 - `scenario.ts`: rack builders, `randomLayout` (with fixed/locked balls), JSON and URL-hash serialisation.
   The hash carries layout, shot and locks but not physics; a scenario without params keeps the active preset.
 

@@ -15,6 +15,10 @@
         <button id="modeAim" class="on" title="Aim: drag on the table (A)"><i><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></i><span>Aim</span></button>
         <button id="modeEdit" title="Move balls (M)"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></svg></i><span>Move</span></button>
         <select id="addSel" class="seg-select" title="Add a ball"></select>
+        <div class="dd add-dd">
+          <button id="addBtn" title="Add a ball" aria-label="Add a ball"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></i></button>
+          <div id="addMenu" class="dd-menu add-menu" hidden></div>
+        </div>
         <button id="removeBtn" title="Remove the selected ball (Del)"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></i><span>Remove</span></button>
         <button id="lockBtn" title="Lock / unlock the selected ball (or long-press it)"><i><svg class="ic-lock" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><svg class="ic-unlock" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.5-2"/></svg></i><span>Lock</span></button>
       </div>
@@ -63,22 +67,12 @@
         <span id="tableChip" class="th-table"></span>
         <span id="foulBadge" class="foul-badge" hidden></span>
         <span id="gameChip" class="th-game" hidden></span>
+        <div role="status" class="notice-live"><button id="notice" class="notice" hidden></button></div>
         <div id="toast" class="toast"></div>
       </div>
       <div class="canvas-wrap">
         <canvas id="table"></canvas>
         <button id="shareReady" class="share-ready primary" hidden></button>
-        <div id="verdict" class="verdict" hidden>
-          <div class="verdict-card" role="dialog" aria-modal="true">
-            <h2></h2>
-            <ul></ul>
-            <p class="reason"></p>
-            <div class="verdict-btns">
-              <button id="vContinue" class="primary">Continue</button>
-              <button id="vReset">Reset (undo shot)</button>
-            </div>
-          </div>
-        </div>
       </div>
       <aside class="panel">
         <section class="pcard">
@@ -100,9 +94,9 @@
         <section class="pcard shoot-card">
           <button id="shootBtn" class="primary shoot" title="Shoot (Space)"><i><svg viewBox="0 0 24 24" aria-hidden="true" class="solid"><path d="M7 4.5v15l13-7.5z"/></svg></i><span>Shoot</span></button>
         </section>
-        <section class="pcard">
+        <section class="pcard aim-card">
           <header><b>Fine aim</b></header>
-          <div id="jog" class="jog" title="Fine aim: drag sideways (0.01° per pixel)"></div>
+          <div id="jog" class="jog" title="Fine aim: drag (0.01° per pixel)"></div>
         </section>
       </aside>
     </main>

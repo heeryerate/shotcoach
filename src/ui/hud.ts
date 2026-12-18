@@ -111,20 +111,25 @@ export function initHud() {
     if (e.buttons) setFromEvent(e);
   });
 
-  // ---- fine aim jog ----
+  // ---- fine aim jog: a strip dragged sideways, or a bar dragged up and down on a phone (style.css decides) ----
   const jog = $('jog');
-  let jogX: number | null = null;
+  let jogAt: number | null = null;
+  let jogUpright = false;
+  const jogPos = (e: PointerEvent) => (jogUpright ? e.clientY : e.clientX);
   jog.addEventListener('pointerdown', (e) => {
     C.capture(jog, e);
-    jogX = e.clientX;
+    const r = jog.getBoundingClientRect();
+    jogUpright = r.height > r.width;
+    jogAt = jogPos(e);
   });
   jog.addEventListener('pointermove', (e) => {
-    if (jogX == null || !e.buttons) return;
-    const dx = e.clientX - jogX;
-    jogX = e.clientX;
-    if (dx) C.aimManually(st.shot.aimDeg - dx * 0.01);
+    if (jogAt == null || !e.buttons) return;
+    const d = jogPos(e) - jogAt;
+    jogAt = jogPos(e);
+    // right or down = clockwise
+    if (d) C.aimManually(st.shot.aimDeg - d * 0.01);
   });
-  const endJog = () => (jogX = null);
+  const endJog = () => (jogAt = null);
   jog.addEventListener('pointerup', endJog);
   jog.addEventListener('pointercancel', endJog);
 

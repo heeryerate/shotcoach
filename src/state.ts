@@ -98,7 +98,7 @@ export interface State {
   layoutFrom: 'image' | null;
   /** rules game in progress (null: rules off) */
   game: GameState | null;
-  /** judgement of the shot just played, waiting for Continue / Reset */
+  /** the foul, illegal break or game end being shown in the header (display only: the penalty is already applied) */
   verdict: Verdict | null;
   /** first foul the predicted shot would commit (aim preview) */
   previewFoul: string | null;

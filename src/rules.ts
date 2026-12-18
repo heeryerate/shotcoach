@@ -33,14 +33,14 @@ export interface Foul {
 
 export interface Verdict {
   fouls: Foul[];
-  /** illegal break: rerack */
+  /** illegal break: play goes on from where the balls stopped, the turn passes */
   illegalBreak: boolean;
   outcome: 'continue' | 'turnOver' | 'win' | 'loss';
-  /** why the game ended / what happened, for the notice */
+  /** why the game ended / what happened */
   reason: string;
-  /** the same in a few words, for the aim-preview badge */
+  /** the same in a few words, for the aim-preview badge and a tight notice */
   brief?: string;
-  /** object balls to put back on the foot spot (fouled 9, balls off the table) */
+  /** object balls to put back on the foot spot (fouled 9, balls off the table, an 8 or 9 down on an illegal break) */
   spot: number[];
   ballInHand: boolean;
   /** game state after the shot (when the result is accepted) */
@@ -186,11 +186,11 @@ export function judgeShot(game: GameState, res: SimResult, opts: JudgeOpts): Ver
         fouls: [],
         illegalBreak: true,
         outcome: 'turnOver',
-        reason: `Illegal break: ${reasons.join('; ')}. Rerack${cueGone ? ' (scratch: the other player breaks)' : ''}.`,
+        reason: `Illegal break: ${reasons.join('; ')}${cueGone ? '; scratch' : ''}.`,
         brief: `Illegal break · ${briefs[0]}`,
-        spot: [],
-        ballInHand: false,
-        next: { ...game },
+        spot: [...new Set([...objOff, ...potIds.filter((id) => id === (eight ? 8 : 9))])],
+        ballInHand: cueGone,
+        next: pass(next),
       };
     }
     if (cueGone) fouls.push({ code: 'scratch', text: 'Scratch on the break', short: 'scratch', rule: rule('4a') });
@@ -347,6 +347,38 @@ export function spotBalls(balls: BallPlacement[], ids: number[], table: Table, R
     }
   }
   return out;
+}
+
+export interface Notice {
+  parts: { text: string; tone: 'foul' | 'hand' | 'win' | 'loss' | 'plain' }[];
+  /** everything that happened, with the rule numbers (tooltip) */
+  title: string;
+}
+
+/** The notice after a foul, an illegal break or the end of a game; `compact` for a tight header. */
+export function noticeFor(v: Verdict, compact = false): Notice {
+  const two = v.next.players === 2;
+  const ballName = (id: number) => (id === BLOCKER_ID ? 'B' : `${id}`);
+  const title = [
+    ...v.fouls.map((f) => `${f.text} (APA ${f.rule})`),
+    v.reason,
+    v.spot.length ? `Back on the foot spot: ${v.spot.map(ballName).join(', ')}.` : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+  const parts: Notice['parts'] = [];
+  if (v.next.over) {
+    const won = v.outcome === 'win';
+    parts.push({ text: two ? `P${v.next.over.winner} wins` : won ? 'You win' : compact ? 'You lose' : 'Game over: you lose', tone: won ? 'win' : 'loss' });
+    const why = compact ? v.brief : v.reason;
+    if (why) parts.push({ text: why, tone: 'plain' });
+    return { parts, title };
+  }
+  if (v.illegalBreak) parts.push({ text: `⚠ ${compact ? (v.brief ?? 'Illegal break') : v.reason.replace(/\.$/, '')}`, tone: 'foul' });
+  else if (v.fouls.length) parts.push({ text: `⚠ Foul · ${compact ? v.fouls[0].short : v.fouls[0].text}`, tone: 'foul' });
+  if (v.ballInHand) parts.push({ text: `Ball in hand${two ? ` · P${v.next.turn}` : ''}`, tone: 'hand' });
+  else if (two) parts.push({ text: `P${v.next.turn} to shoot`, tone: 'plain' });
+  return { parts, title };
 }
 
 /** One-line status: what the shooter is on. */

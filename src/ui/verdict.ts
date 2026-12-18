@@ -1,5 +1,6 @@
-/** Rules UI: game status chip, aim-preview foul badge, and the illegal-shot notice. */
+/** Rules UI: game status chip, aim-preview foul badge, and the notice after a foul or game end. */
 import * as C from '../controller';
+import { noticeFor } from '../rules';
 import { on, st } from '../state';
 
 export function initVerdict() {
@@ -7,15 +8,8 @@ export function initVerdict() {
   const layoutChip = document.getElementById('layoutChip')!;
   const tableChip = document.getElementById('tableChip')!;
   const badge = document.getElementById('foulBadge')!;
-  const modal = document.getElementById('verdict')!;
-  const title = modal.querySelector('h2')!;
-  const list = modal.querySelector('ul')!;
-  const reason = modal.querySelector('.reason')!;
-  const cont = document.getElementById('vContinue') as HTMLButtonElement;
-  const reset = document.getElementById('vReset') as HTMLButtonElement;
-
-  cont.addEventListener('click', () => C.resolveVerdict('continue'));
-  reset.addEventListener('click', () => C.resolveVerdict('reset'));
+  const notice = document.getElementById('notice') as HTMLButtonElement;
+  notice.addEventListener('click', () => C.dismissVerdict());
 
   const head = document.getElementById('tableHead')!;
   /** Does every visible span of the header show in full? (layout px, so right under body.scaled too) */
@@ -58,36 +52,38 @@ export function initVerdict() {
     badge.hidden = !f;
     fitHead(); // a foul appearing can need the short forms
   };
-  const syncModal = () => {
+  /** Foul, ball in hand, game over: over the header line until closed. Full wording if it fits, else the short one. */
+  const syncNotice = () => {
     const v = st.verdict;
-    modal.hidden = !v;
+    notice.hidden = !v;
     if (!v) return;
-    const over = v.outcome === 'win' || v.outcome === 'loss';
-    const two = st.game?.players === 2;
-    title.textContent = v.illegalBreak
-      ? 'Illegal break'
-      : over
-        ? v.outcome === 'win'
-          ? two ? `P${v.next.over!.winner} wins` : 'You win'
-          : two ? `P${v.next.over!.winner} wins` : 'Game over: you lose'
-        : 'Illegal shot';
-    modal.classList.toggle('win', v.outcome === 'win');
-    list.innerHTML = v.fouls.map((f) => `<li>${f.text} <small>APA ${f.rule}</small></li>`).join('');
-    list.hidden = v.fouls.length === 0;
-    const extra = v.spot.length && !over ? ` Spotted: ${v.spot.map((id) => (id === 16 ? 'B' : id)).join(', ')}.` : '';
-    reason.textContent = `${v.reason}${extra}`;
-    cont.textContent = v.illegalBreak ? 'Continue (rerack)' : over ? (st.layoutSet ? 'Continue (new rack)' : 'Continue') : 'Continue';
-    reset.textContent = 'Reset (undo shot)';
+    for (const compact of [false, true]) {
+      const n = noticeFor(v, compact);
+      notice.title = `${n.title}\nTap to close`;
+      notice.className = `notice ${n.parts[0]?.tone ?? ''}`;
+      notice.replaceChildren(
+        ...n.parts.map((p) => {
+          const el = document.createElement('span');
+          el.className = p.tone;
+          el.textContent = p.text;
+          return el;
+        }),
+      );
+      if ([...notice.children].every((el) => el.scrollWidth <= el.clientWidth)) return;
+    }
   };
 
   on((t) => {
     if (t === 'game' || t === 'layout' || t === 'history' || t === 'gen' || t === 'settings') syncChip();
     if (t === 'sim' || t === 'mode' || t === 'phase' || t === 'verdict') syncBadge();
     if (t === 'sim' && st.game?.rules === '8') syncChip(); // the 8's call follows the shot being aimed
-    if (t === 'verdict') syncModal();
+    if (t === 'verdict') syncNotice();
   });
-  new ResizeObserver(fitHead).observe(head); // the window, or the table beside it, changed the header's width
+  new ResizeObserver(() => {
+    fitHead();
+    syncNotice();
+  }).observe(head); // the window, or the table beside it, changed the header's width
   syncChip();
   syncBadge();
-  syncModal();
+  syncNotice();
 }
