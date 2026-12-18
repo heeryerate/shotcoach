@@ -33,6 +33,8 @@ export interface Settings {
   keepPotLine: boolean;
   /** each new position aims at the lowest legal ball (a pot of it when one is makeable) */
   autoAim: boolean;
+  /** deal the generator's next layout when no object ball is left */
+  autoNext: boolean;
   /** APA rules: auto picks 8-ball for 8-ball layouts, rotation (9-ball) otherwise */
   rules: 'auto' | '8' | '9' | 'off';
   /** 1 = solo practice, 2 = two players alternating */
@@ -56,6 +58,7 @@ export const DEFAULT_SETTINGS: Settings = {
   rotateObjects: true,
   keepPotLine: true,
   autoAim: true,
+  autoNext: true,
   rules: 'auto',
   players: 1,
   jumpFoul: false,

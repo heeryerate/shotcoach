@@ -93,6 +93,10 @@ lowest ball on the table. In 8-ball it is the lowest ball of your group (on an o
 8), and the 8 comes last. When a pot of that ball can be made with the stroke on the controls, its pot line is
 locked; otherwise the cue aims straight at the ball. Snooker, safety and back-snooker deals keep their own aim.
 
+**Auto next** (Settings, on by default): when no object ball is left (only the cue ball, or nothing), the generator deals
+its next layout after 2 seconds. Undo, Redo or Reset in that time cancels it, and a Replay finishes first. It applies to the
+generator's layouts, not to imported ones. When it is off, **Next** deals the new layout.
+
 **Back snooker** checks the cue stick at every elevation. Elsewhere a cue below 10° is taken as clearing the balls
 behind it.
 
@@ -146,7 +150,7 @@ Settings (all radio lists and checkboxes):
 - table, cloth colour, 9-ball rack, and cloth grid (Off / Diamond / Diagonal / Both);
 - cue ball style;
 - "only show the cue ball's path to the first ball it touches";
-- spin indicators and keep pot line;
+- spin indicators, keep pot line, auto-aim and auto next;
 - Rules (Auto / 8-ball / 9-ball / Off), Players (Solo practice / Two players alternating), jump foul;
 - playback speed.
 

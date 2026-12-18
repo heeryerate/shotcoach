@@ -18,6 +18,8 @@
 }
 * {
   box-sizing: border-box;
+  /* no double-tap zoom (quick taps on buttons); the canvases and bars set their own, stricter value */
+  touch-action: manipulation;
 }
 html,
 body {
@@ -1861,10 +1863,6 @@ button.shoot {
   font-size: calc(15px * var(--k, 1));
   border-radius: calc(12px * var(--k, 1));
 }
-button.shoot i svg {
-  width: calc(17px * var(--k, 1));
-  height: calc(17px * var(--k, 1));
-}
 .jog {
   height: calc(28px * var(--k, 1));
 }
@@ -2000,9 +1998,9 @@ button.shoot {
   gap: calc(6px * var(--k, 1));
   border-radius: var(--r-card);
   border: 1px solid #e9b23a;
-  font-size: calc(13px * var(--k, 1));
-  font-weight: 800;
-  letter-spacing: 0.04em;
+  font-size: calc(17px * var(--k, 1));
+  font-weight: 500;
+  letter-spacing: 0.02em;
   color: var(--accent-ink);
   background: linear-gradient(180deg, #ffd76a, #ffc433);
   box-shadow: none;
@@ -2011,14 +2009,9 @@ button.shoot {
 button.shoot:hover:not(:disabled):not(.blocked) {
   background: linear-gradient(180deg, #ffe08a, #ffcc4d);
 }
-button.shoot span,
-button.shoot i {
+button.shoot span {
   flex: none;
   margin: 0 !important;
-}
-button.shoot i svg {
-  width: calc(13px * var(--k, 1));
-  height: calc(13px * var(--k, 1));
 }
 #shootBtn.blocked {
   border-color: #a33c3c;

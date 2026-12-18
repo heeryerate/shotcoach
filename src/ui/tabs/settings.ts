@@ -53,6 +53,9 @@ export function initSettingsTab(root: HTMLElement) {
     <div class="opts">${check('setKeepLine', 'Keep pot line when changing tip / power / elevation')}</div>
     <div class="opts">${check('setAutoAim', 'Auto-aim at the lowest legal ball after each shot')}</div>
 
+    <h3>Next layout</h3>
+    <div class="opts">${check('setAutoNext', 'Deal the next layout when the table is cleared (off: tap Next)')}</div>
+
     <h3>Rules (APA)</h3>
     ${radios('setRules', [
       ['auto', 'Auto: 8-ball layouts → 8-ball, others → 9-ball'],
@@ -118,7 +121,7 @@ export function initSettingsTab(root: HTMLElement) {
     s().playback = parseFloat(v);
     changed();
   });
-  const bool = (id: string, key: 'rotatingMarks' | 'spinArrows' | 'rotateObjects' | 'keepPotLine' | 'autoAim' | 'jumpFoul' | 'firstContactOnly', after?: () => void) =>
+  const bool = (id: string, key: 'rotatingMarks' | 'spinArrows' | 'rotateObjects' | 'keepPotLine' | 'autoAim' | 'autoNext' | 'jumpFoul' | 'firstContactOnly', after?: () => void) =>
     q<HTMLInputElement>(`#${id}`).addEventListener('change', (e) => {
       s()[key] = (e.target as HTMLInputElement).checked;
       changed();
@@ -129,6 +132,7 @@ export function initSettingsTab(root: HTMLElement) {
   bool('setRotObj', 'rotateObjects');
   bool('setKeepLine', 'keepPotLine');
   bool('setAutoAim', 'autoAim', () => C.autoAim());
+  bool('setAutoNext', 'autoNext', () => C.armNext());
   bool('setFirstOnly', 'firstContactOnly');
   bool('setJumpFoul', 'jumpFoul', () => C.requestSim());
 
@@ -154,6 +158,7 @@ export function initSettingsTab(root: HTMLElement) {
     q<HTMLInputElement>('#setRotObj').checked = s().rotateObjects;
     q<HTMLInputElement>('#setKeepLine').checked = s().keepPotLine;
     q<HTMLInputElement>('#setAutoAim').checked = s().autoAim;
+    q<HTMLInputElement>('#setAutoNext').checked = s().autoNext;
     q<HTMLInputElement>('#setFirstOnly').checked = s().firstContactOnly;
     q<HTMLInputElement>('#setJumpFoul').checked = s().jumpFoul;
   }

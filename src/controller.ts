@@ -590,6 +590,7 @@ export function shoot() {
   // the 8's call is the pocket being shot at (judged in finishShot)
   if (live()) st.game = called(st.game!);
   endVerdict();
+  cancelNext();
   H.touch(hist, snapshot()); // keep edits made since the last shot
   st.lastShot = { tableKey: st.settings.tableKey, balls: st.balls.map((b) => ({ ...b })), shot: { ...st.shot }, result: st.prediction! };
   st.phase = 'animating';
@@ -633,6 +634,9 @@ export function replay() {
   if (st.replay) return stopReplay();
   const src = replaySource();
   if (!src || st.phase !== 'setup') return;
+  const pending = nextTimer !== 0;
+  cancelNext();
+  nextAfterReplay = pending; // the next layout waits for the replay
   st.replay = { t: 0 };
   emit('replay');
   let last = performance.now();
@@ -659,6 +663,7 @@ export function stopReplay(): boolean {
   cancelAnimationFrame(replayRaf);
   clearTimeout(replayHold);
   st.replay = null;
+  if (nextAfterReplay) armNext();
   emit('replay');
   requestDraw();
   return true;
@@ -731,6 +736,7 @@ function finishShot() {
     const turnMsg = st.game.players === 2 && v.outcome === 'turnOver' ? ` P${st.game.turn} to shoot.` : '';
     if (turnMsg || v.next.groups[1] !== g!.groups[1]) toast(`${gameStatus()}.${turnMsg}`);
   }
+  if (armNext() && !st.verdict) toast('Table cleared: next layout…');
   requestSim();
 }
 
@@ -753,6 +759,7 @@ export const canReset = canUndo;
 export const canRedo = () => st.phase === 'setup' && H.canRedo(hist);
 
 function restore(s: H.Snapshot) {
+  cancelNext();
   st.balls = s.balls;
   st.shot = s.shot;
   st.game = s.game ?? null;
@@ -800,6 +807,7 @@ export function redo() {
 /** `breakPending` false: a break layout restored mid-game (its break was already played). */
 export function setLayout(balls: BallPlacement[], set: GenSet | null = null, breakPending = true) {
   stopReplay();
+  cancelNext();
   st.balls = balls.map((b) => ({ ...b }));
   st.layoutSet = set;
   layoutBreak = breakPending;
@@ -913,6 +921,32 @@ export function runGenerator(opts: { set?: GenSet; mode?: GenMode; seed?: number
 /** Next = same generator, new seed. */
 export function next() {
   runGenerator();
+}
+
+/** Auto next: a moment after the last object ball is gone (time to see the result), deal the next layout. */
+const AUTO_NEXT_MS = 2000;
+let nextTimer = 0;
+let nextAfterReplay = false;
+/** only the generator's own layouts, and only with no object ball left (the B ball is never a target) */
+const readyForNext = () =>
+  st.settings.autoNext && st.layoutSet != null && !st.layoutFrom && st.phase === 'setup' && st.balls.every((b) => b.id === 0 || b.id === BLOCKER_ID);
+
+export function armNext(): boolean {
+  cancelNext();
+  if (!readyForNext()) return false;
+  nextTimer = window.setTimeout(() => {
+    nextTimer = 0;
+    if (!readyForNext()) return;
+    setMode('aim'); // a scratch on the last ball switched to Move
+    next();
+  }, AUTO_NEXT_MS);
+  return true;
+}
+
+function cancelNext() {
+  clearTimeout(nextTimer);
+  nextTimer = 0;
+  nextAfterReplay = false;
 }
 
 // ---------------- table / params / scenario ----------------

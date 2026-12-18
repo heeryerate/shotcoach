@@ -96,6 +96,8 @@ Target: web first, then iOS via Capacitor. See README.md for features/roadmap.
 - Auto-aim (`autoAim` in the controller, `st.settings.autoAim`) targets `lowestLegal(game, balls)` from `rules.ts`.
   It runs after a shot (fouls too, not after a game end), after import, and on generator deals, except breaks and
   hidden-target modes. It never runs on undo/redo.
+- Auto next (`armNext` in the controller, `st.settings.autoNext`): `finishShot` arms a 2 s timer when a generator layout has
+  no object ball left. `restore`, `setLayout` and `shoot` cancel it; a replay postpones it.
 - Pot lock (`st.potLock`): after the user picks a target and pocket, stroke changes re-solve the aim in `runSim` when
   `keepPotLine` is on. Manual aim (`aimManually`) releases it.
 - `src/physics/orientation.ts` integrates ball orientation from the recorded angular velocity (`PathSegment.w*`)
